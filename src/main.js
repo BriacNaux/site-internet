@@ -45,14 +45,14 @@ document.addEventListener('click', e => { const a = e.target.closest('.lst a'); 
 async function goNight(c) {
   if (busy) return; busy = true; mode = 'night'; body.classList.add('night');
   const s = await getScene(); s.start();
-  await tween(1900, k => { s.setNight(k); s.setPitch(k * 1.05); setStars(k); });
-  gl.classList.add('off'); s.stop();
+  await tween(1900, k => { s.setNight(k); s.setPitch(k); setStars(k); });
+  s.stop();
   history.pushState(null, '', `#${c}/${DATA[c].items[0].id}`); cat = null; show(c, DATA[c].items[0].id); busy = false;
 }
 async function close() {
   if (busy) return; busy = true; body.classList.remove('win-open'); history.replaceState(null, '', location.pathname + location.search);
   const s = await getScene(); gl.classList.remove('off'); s.start(); body.classList.remove('night'); document.title = 'Briac Naux';
-  await tween(1500, k => { s.setNight(1 - k); s.setPitch(1.05 * (1 - k)); setStars(1 - k); });
+  await tween(1500, k => { s.setNight(1 - k); s.setPitch(1 - k); setStars(1 - k); });
   mode = 'day'; busy = false;
 }
 

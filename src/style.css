@@ -2,7 +2,7 @@
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;overflow:hidden;background:linear-gradient(#02030a,#0a1230);font:14px/1.45 "Times New Roman",serif;-webkit-tap-highlight-color:transparent}
 canvas{position:fixed;inset:0;width:100%;height:100%}
-#gl{image-rendering:pixelated}.off{display:none}
+.off{display:none}
 #stars{opacity:var(--stars);pointer-events:none}
 #hold{position:fixed;left:50%;top:50%;width:min(46vmin,320px);height:min(46vmin,320px);transform:translate(-50%,-50%);border-radius:50%;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;z-index:3}
 body.night #hold,body.night #hint{display:none}

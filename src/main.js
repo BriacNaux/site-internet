@@ -6,7 +6,8 @@ const $ = s => document.querySelector(s);
 const body = document.body, win = $('#win'), list = $('#list'), menu = $('#menu'), hold = $('#hold'), gl = $('#gl');
 let scene = null, mode = 'day', cat = null, busy = false;
 const tween = (ms, f) => new Promise(r => { const t0 = performance.now(); (function s(t) { const k = Math.min(1, (t - t0) / ms); f(k * k * (3 - 2 * k)); k < 1 ? requestAnimationFrame(s) : r(); })(t0); });
-const setStars = v => body.style.setProperty('--stars', v);
+// les étoiles n'apparaissent que quand le ciel est assez sombre, et glissent depuis le haut avec le tilt de la caméra
+const setStars = k => { body.style.setProperty('--stars', Math.min(1, Math.max(0, (k - .4) / .45))); body.style.setProperty('--lift', 1 - k); };
 async function getScene() { if (!scene) scene = await (await import('./scene.js')).createScene(gl); return scene; }
 startStars($('#stars'));
 
@@ -45,7 +46,7 @@ document.addEventListener('click', e => { const a = e.target.closest('.lst a'); 
 async function goNight(c) {
   if (busy) return; busy = true; mode = 'night'; body.classList.add('night');
   const s = await getScene(); s.start();
-  await tween(1900, k => { s.setNight(k); s.setPitch(k); setStars(k); });
+  await tween(2400, k => { s.setNight(k); s.setPitch(k); setStars(k); });
   s.stop();
   history.pushState(null, '', `#${c}/${DATA[c].items[0].id}`); cat = null; show(c, DATA[c].items[0].id); busy = false;
 }

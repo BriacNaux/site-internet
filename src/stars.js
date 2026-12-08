@@ -1,4 +1,4 @@
-// Ciel nocturne 2D : étoiles aléatoires à traînées, rotation autour de l'étoile polaire (haut droite, ~10 px du coin)
+// Ciel nocturne 2D : étoiles aléatoires à traînées, rotation autour de l'étoile polaire (haut droite, à ~14 % des bords)
 export function startStars(c) {
   const x = c.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let w, h, S = [], px, py, last = 0;
@@ -6,8 +6,8 @@ export function startStars(c) {
   function size() {
     const d = Math.min(devicePixelRatio || 1, 2);
     w = innerWidth; h = innerHeight; c.width = w * d; c.height = h * d; x.setTransform(d, 0, 0, d, 0, 0);
-    px = w - 10; py = 10;
-    const maxR = Math.hypot(px, h - py), n = Math.min(1100, Math.round(w * h / 1800));
+    px = w * .86; py = h * .16; // étoile polaire loin du coin
+    const maxR = Math.hypot(px, h - py), n = Math.min(2400, Math.round(w * h / 900));
     S = Array.from({ length: n }, () => ({ r: Math.sqrt(Math.random()) * maxR, a: Math.random() * 6.283, s: Math.random() < .1 ? 2 : 1, b: .35 + Math.random() * .65 }));
   }
   function draw(t) {

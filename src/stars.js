@@ -2,7 +2,7 @@
 export function startStars(c) {
   const x = c.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let w, h, S = [], px, py, last = 0;
-  const TURN = 240; // secondes pour un tour complet
+  const TURN = 300; // secondes pour un tour complet
   function size() {
     const d = Math.min(devicePixelRatio || 1, 2);
     w = innerWidth; h = innerHeight; c.width = w * d; c.height = h * d; x.setTransform(d, 0, 0, d, 0, 0);

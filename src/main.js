@@ -1,10 +1,10 @@
 import './style.css';
-import { DATA, CATS } from './data.js';
+import { DATA } from './data.js';
 import { startStars } from './stars.js';
 
 const $ = s => document.querySelector(s);
-const body = document.body, win = $('#win'), list = $('#list'), menu = $('#menu'), hold = $('#hold'), gl = $('#gl');
-let scene = null, mode = 'day', cat = null, busy = false;
+const body = document.body, win = $('#win'), list = $('#list'), gl = $('#gl');
+let scene = null, mode = 'day', cat = null, busy = false, picking = false;
 const tween = (ms, f) => new Promise(r => { const t0 = performance.now(); (function s(t) { const k = Math.min(1, (t - t0) / ms); f(k * k * (3 - 2 * k)); k < 1 ? requestAnimationFrame(s) : r(); })(t0); });
 // les étoiles n'apparaissent que quand le ciel est assez sombre, et glissent depuis le haut avec le tilt de la caméra
 const setStars = k => { body.style.setProperty('--stars', Math.min(1, Math.max(0, (k - .4) / .45))); body.style.setProperty('--lift', 1 - k); };
@@ -52,34 +52,21 @@ async function goNight(c) {
 }
 async function close() {
   if (busy) return; busy = true; body.classList.remove('win-open'); history.replaceState(null, '', location.pathname + location.search);
-  const s = await getScene(); gl.classList.remove('off'); s.start(); body.classList.remove('night'); document.title = 'Briac Naux';
+  const s = await getScene(); s.halo(null); $('#hint').style.opacity = ''; gl.classList.remove('off'); s.start(); body.classList.remove('night'); document.title = 'Briac Naux';
   await tween(1500, k => { s.setNight(1 - k); s.setPitch(1 - k); setStars(1 - k); });
   mode = 'day'; busy = false;
 }
 
-/* ---------- menu radial ---------- */
-let sel = -1;
-const spans = [...menu.children];
-function sector(dx, dy) { const a = Math.atan2(dy, dx) * 180 / Math.PI; return a > -135 && a < -45 ? 0 : a >= -45 && a < 45 ? 1 : a >= 45 && a < 135 ? 2 : 3; }
-hold.addEventListener('pointerdown', e => {
-  if (mode !== 'day' || busy || !scene) return;
-  hold.setPointerCapture(e.pointerId); menu.classList.add('on'); $('#hint').style.opacity = 0; scene.press(true); navigator.vibrate?.(10);
+/* ---------- menu : on touche un des panneaux du poteau ---------- */
+gl.addEventListener('pointermove', e => { if (mode === 'day' && scene) gl.style.cursor = scene.pick(e.clientX, e.clientY) ? 'pointer' : ''; });
+gl.addEventListener('click', async e => {
+  if (mode !== 'day' || busy || picking || !scene) return;
+  const c = scene.pick(e.clientX, e.clientY); if (!c) return;
+  picking = true; $('#hint').style.opacity = 0; navigator.vibrate?.(15);
+  scene.halo(c);                                   // halo rouge autour du panneau choisi
+  await new Promise(r => setTimeout(r, 500));
+  picking = false; goNight(c);
 });
-hold.addEventListener('pointermove', e => {
-  if (!menu.classList.contains('on')) return;
-  const dx = e.clientX - innerWidth / 2, dy = e.clientY - innerHeight / 2, d = Math.hypot(dx, dy), k = d ? Math.min(d, 90) / d : 0;
-  scene.drag(dx * k, dy * k); const n = d > 50 ? sector(dx, dy) : -1;
-  if (n !== sel) { sel = n; spans.forEach((s, i) => s.classList.toggle('hot', i === n)); if (n >= 0) navigator.vibrate?.(5); }
-  menu.classList.toggle('sel', n >= 0);
-});
-const release = ok => {
-  if (!menu.classList.contains('on')) return;
-  scene.press(false); scene.drag(0, 0); menu.classList.remove('on', 'sel'); spans.forEach(s => s.classList.remove('hot'));
-  const n = sel; sel = -1; if (ok && n >= 0) { scene.pop(); goNight(CATS[n]); }
-};
-hold.addEventListener('pointerup', () => release(true));
-hold.addEventListener('pointercancel', () => release(false));
-hold.addEventListener('contextmenu', e => e.preventDefault());
 
 /* ---------- démarrage ---------- */
 const r0 = parse();

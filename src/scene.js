@@ -4,14 +4,14 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const CAM_Y = 2, CAM_Z = 0, NIGHT_PITCH = .65, OBJ_D = 6, CREST_ELEV = .0253, ROAD_W = 7, ASPHALT = .858;
+const CAM_Y = 2, CAM_Z = 0, YAW = .14, NIGHT_PITCH = .8, OBJ_D = 6, CREST_ELEV = .0253, ROAD_W = 7, ASPHALT = .858;
 const rnd = (a = 1, b = 0) => b + Math.random() * a;
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const C = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 const dir = (az, el, d) => new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)).multiplyScalar(d);
 
 // ---------- topographie : q = distance devant la caméra (q = -z)
-const RP = [[-30, 14], [-12, 12], [0, 9], [15, 3], [35, -4], [60, -1], [100, 12], [140, 26], [170, 32], [230, 40], [300, 44]];
+const RP = [[-30, -24], [-12, -16], [0, -9.5], [5, -6.2], [10, -3.5], [20, -1], [35, 2], [60, 4], [100, 11], [140, 21], [170, 26], [230, 33], [300, 37]]; // la route arrive par le coin gauche de la caméra
 function xc(q) { // axe de la route : S doux (Catmull-Rom)
   if (q <= RP[0][0]) return RP[0][1]; if (q >= RP[RP.length - 1][0]) return RP[RP.length - 1][1];
   let i = 0; while (q > RP[i + 1][0]) i++;
@@ -53,7 +53,7 @@ export async function createScene(canvas) {
   const R = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   R.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(50, 1, .3, 3000);
-  cam.position.set(0, CAM_Y, CAM_Z); cam.rotation.order = 'YXZ';
+  cam.position.set(0, CAM_Y, CAM_Z); cam.rotation.order = 'YXZ'; cam.rotation.y = -YAW; // caméra légèrement tournée vers la droite
   scene.fog = new THREE.Fog(C(.86, .36, .62), 40, 1100);
 
   // ---- ciel (inchangé)
@@ -131,7 +131,7 @@ export async function createScene(canvas) {
       rp.push(x0 + n.x * o, hr(q) + yy, -q + n.y * o); ruv.push(u, sAcc / 13);
     });
   });
-  for (let j = 0; j < qs.length - 1; j++) for (let i = 0; i < NU - 1; i++) { const a = j * NU + i, b = a + 1, c = a + NU, d = c + 1; ri.push(a, c, b, b, c, d); }
+  for (let j = 0; j < qs.length - 1; j++) for (let i = 0; i < NU - 1; i++) { const a = j * NU + i, b = a + 1, c = a + NU, d = c + 1; ri.push(a, b, c, b, d, c); }
   const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rg.setAttribute('uv', new THREE.Float32BufferAttribute(ruv, 2)); rg.setIndex(ri); rg.computeVertexNormals();
   const rmat = new THREE.MeshLambertMaterial({ map: roadTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); oldPC(rmat, 'road');
   const road = new THREE.Mesh(rg, rmat); road.frustumCulled = false; scene.add(road);
@@ -155,19 +155,32 @@ export async function createScene(canvas) {
     const cap = new THREE.Mesh(new THREE.ConeGeometry(.15, .2, 8), wmat); cap.position.y = PH + .1; G.add(cap);
     G.position.set(px, H(px, -pq) - .2, -pq); G.rotation.y = Math.atan(step[0] / -step[1]); G.updateMatrixWorld(true); scene.add(G); poles.push(G);
   }
-  const wireMat = new THREE.MeshBasicMaterial({ color: 0x17171d });
+  const wireT = { value: 0 }, wireMat = new THREE.MeshBasicMaterial({ color: 0x17171d }); // léger vent : les câbles ondulent
+  wireMat.customProgramCacheKey = () => 'wire';
+  wireMat.onBeforeCompile = sh => {
+    sh.uniforms.uTime = wireT;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;\nattribute float aU;\nattribute float aPh;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        float sw=sin(3.14159*aU);
+        transformed.y+=sin(uTime*1.3+aPh+aU*4.0)*sw*.07;
+        transformed.x+=sin(uTime*.9+aPh*1.7+aU*2.5)*sw*.05;
+        transformed.z+=sin(uTime*1.1+aPh*.6+aU*3.1)*sw*.05;`);
+  };
   for (let i = 0; i < poles.length - 1; i++) for (const a of att) {
     const p0 = poles[i].localToWorld(new THREE.Vector3(...a)), p1 = poles[i + 1].localToWorld(new THREE.Vector3(...a)), pts = [];
     for (let s = 0; s <= 24; s++) { const u = s / 24, p = p0.clone().lerp(p1, u); p.y -= 1.5 * 4 * u * (1 - u); pts.push(p); }
-    scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, .018, 4, false), wireMat));
+    const tg2 = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, .018, 4, false), nv = tg2.attributes.position.count, au = new Float32Array(nv), ph = new Float32Array(nv).fill(rnd(6.28));
+    for (let v = 0; v < nv; v++) au[v] = Math.floor(v / 5) / 24; // 5 sommets par anneau (4 segments radiaux + 1)
+    tg2.setAttribute('aU', new THREE.BufferAttribute(au, 1)); tg2.setAttribute('aPh', new THREE.BufferAttribute(ph, 1));
+    scene.add(new THREE.Mesh(tg2, wireMat));
   }
 
   // ---- bornes blanches à bande rouge, au bord gauche de la route
   const bw = new THREE.MeshLambertMaterial({ color: 0xe9e7e2 }), br = new THREE.MeshLambertMaterial({ color: 0xcc1a14, emissive: 0x2a0402 }); oldPC(bw, 'bw'); oldPC(br, 'br');
-  const bBody = new THREE.CylinderGeometry(.07, .075, .78, 10), bCap = new THREE.ConeGeometry(.07, .2, 10), bBand = new THREE.CylinderGeometry(.0725, .0725, .13, 10);
-  [6, 50, 95, 150].forEach(q => {
-    const bx = xc(q) - 4.15, G = new THREE.Group();
-    const b = new THREE.Mesh(bBody, bw); b.position.y = .39; const c = new THREE.Mesh(bCap, bw); c.position.y = .88; const e = new THREE.Mesh(bBand, br); e.position.y = .6;
+  const bBody = new THREE.CylinderGeometry(.07, .075, .78, 10), bCap = new THREE.SphereGeometry(.075, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), bBand = new THREE.CylinderGeometry(.0725, .0725, .13, 10);
+  [16, 55, 100, 150].forEach(q => {
+    const bx = xc(q) + 4.15, G = new THREE.Group();
+    const b = new THREE.Mesh(bBody, bw); b.position.y = .39; const c = new THREE.Mesh(bCap, bw); c.position.y = .78; c.scale.y = 1.3; const e = new THREE.Mesh(bBand, br); e.position.y = .6;
     G.add(b, c, e); G.position.set(bx, H(bx, -q) - .03, -q); scene.add(G);
   });
 
@@ -192,53 +205,72 @@ export async function createScene(canvas) {
     sp.scale.set(wd, wd * .19, 1); sp.userData = { az, el }; scene.add(sp); return sp;
   });
 
-  // ---- objet / personnage (inchangé)
-  const obj = new THREE.Group(); scene.add(obj);
-  const gltf = await new GLTFLoader().loadAsync('./Emerald.glb');
-  gltf.scene.traverse(o => {
+  // ---- poteau de panneaux (Panneaux.glb) : les 4 panneaux sont le menu. Légèrement décentré vers la gauche, à ~9 m de la caméra.
+  const post = new THREE.Group(); scene.add(post);
+  const pg = await new GLTFLoader().loadAsync('./Panneaux.glb');
+  const KEYS = { 'Projets': 'projets', 'FILMS': 'films', 'Collaborations': 'collaborations', 'A propos': 'apropos' }, signs = [], signMats = [];
+  pg.scene.traverse(o => {
     if (!o.isMesh) return;
-    const old = o.material, c = old.color ? old.color.clone() : new THREE.Color(0x19c37d);
-    if (c.r + c.g + c.b < .06) c.set(0x19c37d);
-    const mm = new THREE.MeshLambertMaterial({ color: c, map: old.map || null, flatShading: true, emissive: c.clone().multiplyScalar(.3), emissiveMap: old.map || null });
-    oldPC(mm, 'obj'); o.material = mm;
+    const old = o.material, isSign = !!old.map;
+    const mm = new THREE.MeshLambertMaterial({ color: isSign ? 0xffffff : 0x8a8c92, map: old.map || null, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: old.map || null, emissiveIntensity: isSign ? .22 : 0 });
+    oldPC(mm, isSign ? 'sign' : 'post'); o.material = mm; signMats.push(mm);
+    if (KEYS[o.name]) signs.push({ mesh: o, key: KEYS[o.name], faceZ: (o.name === 'Projets' || o.name === 'Collaborations') ? 1 : -1 });
   });
-  obj.add(gltf.scene);
-  let mixer = null; const A = {};
-  if (gltf.animations.length) {
-    mixer = new THREE.AnimationMixer(gltf.scene);
-    gltf.animations.forEach(a => { A[a.name.toLowerCase()] = mixer.clipAction(a); });
-    A.idle?.play();
+  post.add(pg.scene); post.position.set(.66, H(.66, -9) - .05, -9);
+  // halo rouge autour du panneau choisi
+  const hcv = document.createElement('canvas'); hcv.width = 512; hcv.height = 128; const hx = hcv.getContext('2d');
+  const rr = (x, y, w, h, r) => { hx.beginPath(); hx.moveTo(x + r, y); hx.arcTo(x + w, y, x + w, y + h, r); hx.arcTo(x + w, y + h, x, y + h, r); hx.arcTo(x, y + h, x, y, r); hx.arcTo(x, y, x + w, y, r); hx.closePath(); };
+  hx.shadowColor = '#ff1010'; hx.shadowBlur = 38; hx.strokeStyle = '#ff2a2a'; hx.lineWidth = 12; rr(51, 21, 410, 85, 10); hx.stroke(); hx.stroke(); hx.fillStyle = 'rgba(255,20,20,.22)'; hx.fill();
+  const haloTex = new THREE.CanvasTexture(hcv); let haloState = null;
+  function setHalo(key) {
+    if (haloState) { haloState.mesh.parent?.remove(haloState.mesh); haloState.mesh.material.dispose(); haloState = null; }
+    const sg = key && signs.find(x => x.key === key); if (!sg) return;
+    const mat = new THREE.MeshBasicMaterial({ map: haloTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 3), mat); mesh.position.z = 1.35 * sg.faceZ; mesh.renderOrder = 10; sg.mesh.add(mesh); haloState = { mesh, t0: performance.now() };
+  }
+  // quel panneau est sous le doigt / la souris ? (rectangle écran du panneau, élargi pour le tactile)
+  const pv = new THREE.Vector3();
+  function pick(cx, cy) {
+    const rc2 = canvas.getBoundingClientRect(); let best = null, bd = 1e9;
+    for (const sg of signs) {
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, ok = true;
+      for (const a of [-1, 1]) for (const b of [-1, 1]) for (const c of [-1, 1]) {
+        pv.set(a, b, c).applyMatrix4(sg.mesh.matrixWorld).project(cam); if (pv.z > 1) ok = false;
+        const X = (pv.x + 1) / 2 * rc2.width + rc2.left, Y = (1 - pv.y) / 2 * rc2.height + rc2.top; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y);
+      }
+      if (!ok) continue;
+      const px = Math.max(8, (x1 - x0) * .06), py = Math.max(14, (y1 - y0) * .6);
+      if (cx >= x0 - px && cx <= x1 + px && cy >= y0 - py && cy <= y1 + py) { const d = Math.hypot((cx - (x0 + x1) / 2) * .3, cy - (y0 + y1) / 2); if (d < bd) { bd = d; best = sg.key; } }
+    }
+    return best;
   }
 
   // ---- état et boucle
-  let night = 0, prog = 0, pitchDay = .1, pitch = .1, TH = Math.tan(25 * Math.PI / 180), pressed = false, tx = 0, ty = 0, sx = 0, sy = 0, sc = 1, run = false, last = 0;
-  const K = () => 2 * OBJ_D * TH / innerHeight;
+  let night = 0, prog = 0, pitchDay = .1, pitch = .1, TH = Math.tan(25 * Math.PI / 180), run = false, last = 0;
   const cFog = [C(.86, .36, .62), C(.03, .03, .10)], cSky = [C(.54, .48, 1), C(.1, .1, .3)], cGnd = [C(.23, .16, .32), C(.02, .02, .06)], cSun = [C(1, .65, .52), C(.2, .2, .45)];
   function draw(t, dt) {
     cirrus.forEach(c => { c.userData.az += dt * .0052; if (c.userData.az > 1.05) c.userData.az = -1.05; c.position.copy(dir(c.userData.az, c.userData.el, 430)); c.material.opacity = .3 * (1 - night * .6); });
-    if (mixer) mixer.update(dt);
-    sx += (tx - sx) * .25; sy += (ty - sy) * .25; sc += ((pressed ? .9 : 1) - sc) * .25;
-    obj.position.set(sx * K() + Math.sin(t / 1300) * .06, CAM_Y + Math.sin(pitch) * OBJ_D - sy * K() + (pressed ? 0 : Math.sin(t / 900) * .12) - night * 4, CAM_Z - Math.cos(pitch) * OBJ_D);
-    if (mixer) obj.rotation.set(0, 0, -sx * K() * .2); else obj.rotation.set(sy * K() * .35, Math.sin(t / 1800) * .35, -sx * K() * .35);
-    obj.scale.setScalar(sc * (pressed && !mixer ? 1 + Math.sin(t / 40) * .015 : 1));
-    obj.visible = night < .7;
+    wireT.value = t / 1000;
+    const fade = 1 - sstep(.45, .8, night); post.visible = night < .85; signMats.forEach(m => { m.transparent = fade < 1; m.opacity = fade; });
+    if (haloState) haloState.mesh.material.opacity = Math.min(1, (t - haloState.t0) / 150) * (.85 + .15 * Math.sin(t / 90)) * fade;
     scene.fog.color.copy(cFog[0]).lerp(cFog[1], night);
     hemi.color.copy(cSky[0]).lerp(cSky[1], night); hemi.groundColor.copy(cGnd[0]).lerp(cGnd[1], night); sun.color.copy(cSun[0]).lerp(cSun[1], night);
     sun.intensity = 2.1 * (1 - night * .8);
     sky.material.uniforms.uNight.value = night; cam.rotation.x = pitch;
     R.render(scene, cam);
   }
-  function frame(t) { if (!run) return; requestAnimationFrame(frame); if (t - last < (pressed ? 15 : 33)) return; const dt = Math.min((t - last) / 1000, .1); last = t; draw(t, dt); }
+  function frame(t) { if (!run) return; requestAnimationFrame(frame); if (t - last < 33) return; const dt = Math.min((t - last) / 1000, .1); last = t; draw(t, dt); }
   function size() {
     R.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight;
     const half = Math.min(40, Math.max(25, Math.atan(Math.tan(32 * Math.PI / 180) / cam.aspect) * 180 / Math.PI)); // champ plus large en portrait
     cam.fov = half * 2; cam.updateProjectionMatrix(); TH = Math.tan(half * Math.PI / 180);
     pitchDay = CREST_ELEV + Math.atan(.16 * TH); pitch = pitchDay + prog * (NIGHT_PITCH - pitchDay); // la crête reste à ~42 % de la hauteur d'écran
+    post.scale.setScalar(.3 + .12 * sstep(1.2, .6, cam.aspect)); // panneaux plus grands (plus faciles à toucher) en portrait
     const tx2 = TH * cam.aspect;
     moons.forEach(sp => {
       const { nx, ny } = sp.userData, k = nx * tx2, el = pitchDay + Math.atan(ny * TH); let az = Math.atan(k);
       for (let i = 0; i < 6; i++) az = Math.asin(Math.max(-1, Math.min(1, k * (Math.cos(az) * Math.cos(pitchDay) + Math.tan(el) * Math.sin(pitchDay)))));
-      sp.position.copy(dir(az, el, 450));
+      sp.position.copy(dir(az + YAW, el, 450));
     });
     if (!run) draw(performance.now(), 0);
   }
@@ -247,10 +279,6 @@ export async function createScene(canvas) {
     start() { if (!run) { run = true; requestAnimationFrame(frame); } },
     stop() { run = false; },
     setNight(v) { night = v; }, setPitch(v) { prog = v; pitch = pitchDay + v * (NIGHT_PITCH - pitchDay); },
-    press(v) {
-      if (v === pressed) return; pressed = v;
-      if (A.idle && A.move) { const [a, b] = v ? [A.idle, A.move] : [A.move, A.idle]; b.reset().play(); a.crossFadeTo(b, .25, false); }
-    },
-    drag(dx, dy) { tx = dx; ty = dy; }, pop() { sc = 1.3; }
+    pick, halo: setHalo
   };
 }

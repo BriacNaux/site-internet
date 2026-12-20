@@ -4,8 +4,8 @@ import { startStars } from './stars.js';
 
 const $ = s => document.querySelector(s);
 const body = document.body, win = $('#win'), list = $('#list'), gl = $('#gl');
-let scene = null, mode = 'day', cat = null, busy = false, hoverKey = null;
-const tween = (ms, f, ease = k => k * k * (3 - 2 * k)) => new Promise(r => { const t0 = performance.now(); (function s(t) { const k = Math.min(1, (t - t0) / ms); f(ease(k)); k < 1 ? requestAnimationFrame(s) : r(); })(t0); });
+let scene = null, mode = 'day', cat = null, busy = false, picking = false;
+const tween = (ms, f) => new Promise(r => { const t0 = performance.now(); (function s(t) { const k = Math.min(1, (t - t0) / ms); f(k * k * (3 - 2 * k)); k < 1 ? requestAnimationFrame(s) : r(); })(t0); });
 // les étoiles n'apparaissent que quand le ciel est assez sombre, et glissent depuis le haut avec le tilt de la caméra
 const setStars = k => { body.style.setProperty('--stars', Math.min(1, Math.max(0, (k - .4) / .45))); body.style.setProperty('--lift', 1 - k); };
 async function getScene() { if (!scene) scene = await (await import('./scene.js')).createScene(gl); return scene; }
@@ -46,29 +46,26 @@ document.addEventListener('click', e => { const a = e.target.closest('.lst a'); 
 async function goNight(c) {
   if (busy) return; busy = true; mode = 'night'; body.classList.add('night');
   const s = await getScene(); s.start();
-  await tween(2400, k => { s.setNight(k); s.setPitch(k); setStars(k); }, k => 1 - (1 - k) * (1 - k)); // démarre tout de suite, sans temps de latence
+  await tween(2400, k => { s.setNight(k); s.setPitch(k); setStars(k); });
   s.stop();
   history.pushState(null, '', `#${c}/${DATA[c].items[0].id}`); cat = null; show(c, DATA[c].items[0].id); busy = false;
 }
 async function close() {
   if (busy) return; busy = true; body.classList.remove('win-open'); history.replaceState(null, '', location.pathname + location.search);
-  const s = await getScene(); s.flash(null); s.hover(null); hoverKey = null; $('#hint').style.opacity = ''; gl.classList.remove('off'); s.start(); body.classList.remove('night'); document.title = 'Briac Naux';
+  const s = await getScene(); s.flash(null); s.hover(null); $('#hint').style.opacity = ''; gl.classList.remove('off'); s.start(); body.classList.remove('night'); document.title = 'Briac Naux';
   await tween(1500, k => { s.setNight(1 - k); s.setPitch(1 - k); setStars(1 - k); });
   mode = 'day'; busy = false;
 }
 
 /* ---------- menu : on touche un des panneaux du poteau ---------- */
-gl.addEventListener('pointermove', e => {           // souris : liseret jaune au survol
-  if (mode !== 'day' || !scene || e.pointerType !== 'mouse') return;
-  const k = scene.pick(e.clientX, e.clientY); if (k !== hoverKey) { hoverKey = k; scene.hover(k); gl.style.cursor = k ? 'pointer' : ''; }
-});
-gl.addEventListener('pointerleave', () => { if (scene) { scene.hover(null); hoverKey = null; gl.style.cursor = ''; } });
-gl.addEventListener('click', e => {
-  if (mode !== 'day' || busy || !scene) return;
+document.querySelectorAll('#hold,#menu').forEach(el => el.remove());   // anciens éléments de l'ancien menu, au cas où
+// le survol (liseret jaune) est géré dans scene.js ; ici : le clic. Écoute sur document pour que rien ne puisse le bloquer.
+document.addEventListener('click', e => {
+  if (mode !== 'day' || busy || !scene || e.target.closest('#win,#list')) return;
   const c = scene.pick(e.clientX, e.clientY); if (!c) return;
   $('#hint').style.opacity = 0; navigator.vibrate?.(15);
-  scene.flash(c);                                  // le liseret clignote rouge / jaune pendant que la caméra bascule
-  goNight(c);                                      // immédiatement
+  scene.flash(c);                                   // liseret qui clignote rouge/jaune
+  goNight(c);                                       // la caméra se lève tout de suite
 });
 
 /* ---------- démarrage ---------- */

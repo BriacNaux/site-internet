@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const CAM_Y = 2, CAM_Z = 0, YAW = .14, NIGHT_PITCH = .8, OBJ_D = 6, CREST_ELEV = .0253, ROAD_W = 7, ASPHALT = .858;
+const CAM_Y = 2, CAM_Z = 0, YAW = .03, NIGHT_PITCH = .8, OBJ_D = 6, CREST_ELEV = .0253, ROAD_W = 4.2, ASPHALT = .858;
 const rnd = (a = 1, b = 0) => b + Math.random() * a;
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const C = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
@@ -12,8 +12,10 @@ const dir = (az, el, d) => new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.s
 
 // ---------- topographie : q = distance devant la caméra (q = -z)
 // Axe de la route (x, q) : arrive par la gauche au premier plan, fait un virage en épingle à droite (hors champ), puis remonte en S jusqu'à la crête.
-const CP = [[-22, 5.2], [-12, 2.9], [-4, 1.8], [4, 1.7], [11, 1.9], [15.5, 1.95], [18.4, 3.15], [19.6, 6.05], [18.4, 8.95], [15.5, 10.15], [10, 10.5], [5, 10.8], [1, 13], [-2, 17], [-3, 24], [-4, 36], [-1, 60], [12, 100], [26, 140], [32, 170], [40, 230], [44, 300]];
-const RPTS = new THREE.CatmullRomCurve3(CP.map(([x, q]) => new THREE.Vector3(x, 0, q)), false, 'centripetal').getSpacedPoints(700);
+// route étroite : descend de la crête en S, arrive vers la caméra puis tourne à droite et passe juste devant elle (sort par le bord droit)
+const CPA = [[40, 3.3], [22, 3.1], [11, 3.0], [5.8, 3.0], [3.2, 3.3], [1.9, 4.4], [1.7, 6.2], [1.8, 8.8], [2.2, 12], [3, 16.5], [4.8, 23], [8.8, 36], [14, 56], [21, 86], [31, 114], [44, 138], [55, 160], [62, 200], [67, 260], [71, 320]];
+const crv = cp => new THREE.CatmullRomCurve3(cp.map(([x, q]) => new THREE.Vector3(x, 0, q)), false, 'centripetal');
+const PA = crv(CPA).getSpacedPoints(700), RPTS = PA;
 const RX = RPTS.map(p => p.x), RQ = RPTS.map(p => p.z), GR = new Map(), gk = (a, b) => a * 4096 + b;
 RX.forEach((x, i) => { const k = gk(Math.floor(x / 10) + 200, Math.floor(RQ[i] / 10) + 200); (GR.get(k) || GR.set(k, []).get(k)).push(i); });
 let RD = 30, RI = -1; // distance à la route et indice du point d'axe le plus proche
@@ -22,14 +24,16 @@ function roadNear(x, q) {
   for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { const arr = GR.get(gk(cx + a, cz + b)); if (arr) for (const i of arr) { const d = (x - RX[i]) ** 2 + (q - RQ[i]) ** 2; if (d < best) { best = d; bi = i; } } }
   RD = Math.sqrt(best); RI = bi;
 }
-const roadX = q => { for (let i = 0; i < RX.length; i++) if (RQ[i] >= q && RQ[i] > 11) return RX[i]; return RX[RX.length - 1]; }; // x de l'axe à la distance q (partie qui monte)
+const roadX = q => { for (let i = 0; i < PA.length; i++) if (RQ[i] >= q && RQ[i] > 11) return RX[i]; return RX[PA.length - 1]; }; // x de l'axe à la distance q (partie qui monte)
 const hr = q => 6 * Math.exp(-(((q - 170) / 105) ** 2)); // profil de la montée : la crête (q ~ 140-170) fait l'horizon
 const nn = (x, z) => (Math.sin(x * .083 + z * .047) + Math.sin(x * .041 - z * .093 + 1.7) + .5 * Math.sin(x * .21 + z * .17 + .6)) / 2.5;
 function H(x, z) {
   const q = -z; roadNear(x, q); const dist = RD, ri = RI, h0 = hr(q);
-  let y = h0 + 2.6 * Math.exp(-Math.max(q, 0) / 32) * sstep(3, 20, dist) * (1 + .25 * nn(x * .5, z * .5)); // talus, plus marqués près de la caméra
+  let y = h0 + 3.2 * Math.exp(-Math.max(q, 0) / 55) * sstep(1.5, 14, dist) * (1 + .25 * nn(x * .5, z * .5)); // talus, plus marqués près de la caméra
+  y += .06 * q * sstep(.12, .5, x / Math.max(q, 1)) * sstep(8, 40, q); // colline qui monte vers la droite
+  y += 2 * Math.exp(-(((x + 60) ** 2 + (q - 55) ** 2) / 2025)); // butte à gauche
   y += .4 * nn(x, z) + .12 * nn(x * 3.1, z * 3.1) + 1.2 * nn(x * .3, z * .3) * sstep(60, 170, q); // ondulations, crête vallonnée
-  const w = 1 - sstep(3.7, 11, dist); return ri < 0 ? y : y * (1 - w) + hr(RQ[ri]) * w; // la route est creusée dans la pente
+  const w = 1 - sstep(2.2, 8, dist); return ri < 0 ? y : y * (1 - w) + hr(RQ[ri]) * w; // la route est creusée dans la pente
 }
 
 // look "vieux jeu PC" : contraste dur, grain, couleurs 5 bits tramées
@@ -126,22 +130,26 @@ export async function createScene(canvas) {
   const tmat = new THREE.MeshLambertMaterial({ map: grassTex, vertexColors: true }); oldPC(tmat, 'terrain');
   const terrain = new THREE.Mesh(tg, tmat); terrain.frustumCulled = false; scene.add(terrain);
 
-  // ---- route : ruban bombé qui suit l'axe (y compris le virage en épingle), accotements en gravier
-  const us = [0, .035, .071, .12, .3, .5, .7, .88, .929, .965, 1], NU = us.length, rp = [], ruv = [], ri = []; let sAcc = 0;
-  RPTS.forEach((P, j) => {
-    const A0 = RPTS[Math.max(j - 1, 0)], B0 = RPTS[Math.min(j + 1, RPTS.length - 1)], tx = B0.x - A0.x, tq = B0.z - A0.z, L = Math.hypot(tx, tq) || 1, nx = tq / L, nq = -tx / L;
-    if (j) sAcc += Math.hypot(P.x - RPTS[j - 1].x, P.z - RPTS[j - 1].z);
-    us.forEach(u => {
-      const o = (u - .5) * ROAD_W, d = Math.abs(u - .5), yy = d <= ASPHALT / 2 ? .05 + .07 * (1 - (d / (ASPHALT / 2)) ** 2) : .05 - .09 * ((d - ASPHALT / 2) / (.5 - ASPHALT / 2));
-      rp.push(P.x + nx * o, hr(P.z) + yy, -(P.z + nq * o)); ruv.push(u, sAcc / 13);
+  // ---- route : ruban bombé qui suit l'axe, accotements en gravier
+  const us = [0, .035, .071, .12, .3, .5, .7, .88, .929, .965, 1], NU = us.length;
+  function ribbon(P, mat, lift) {
+    const rp = [], ruv = [], ri = []; let sAcc = 0;
+    P.forEach((Q, j) => {
+      const A0 = P[Math.max(j - 1, 0)], B0 = P[Math.min(j + 1, P.length - 1)], tx = B0.x - A0.x, tq = B0.z - A0.z, L = Math.hypot(tx, tq) || 1, nx = tq / L, nq = -tx / L;
+      if (j) sAcc += Math.hypot(Q.x - P[j - 1].x, Q.z - P[j - 1].z);
+      us.forEach(u => {
+        const o = (u - .5) * ROAD_W, d = Math.abs(u - .5), yy = d <= ASPHALT / 2 ? .05 + .07 * (1 - (d / (ASPHALT / 2)) ** 2) : .05 - .09 * ((d - ASPHALT / 2) / (.5 - ASPHALT / 2));
+        rp.push(Q.x + nx * o, hr(Q.z) + yy + lift, -(Q.z + nq * o)); ruv.push(u, sAcc / 13);
+      });
     });
-  });
-  for (let j = 0; j < RPTS.length - 1; j++) for (let i = 0; i < NU - 1; i++) { const a = j * NU + i, b = a + 1, c = a + NU, d = c + 1; ri.push(a, b, c, b, d, c); }
-  { const a = ri[0], b = ri[1], c = ri[2], ux = rp[b * 3] - rp[a * 3], uz = rp[b * 3 + 2] - rp[a * 3 + 2], vx = rp[c * 3] - rp[a * 3], vz = rp[c * 3 + 2] - rp[a * 3 + 2];
-    if (uz * vx - ux * vz < 0) for (let i = 0; i < ri.length; i += 3) { const t = ri[i + 1]; ri[i + 1] = ri[i + 2]; ri[i + 2] = t; } } // triangles tournés vers le haut
-  const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rg.setAttribute('uv', new THREE.Float32BufferAttribute(ruv, 2)); rg.setIndex(ri); rg.computeVertexNormals();
+    for (let j = 0; j < P.length - 1; j++) for (let i = 0; i < NU - 1; i++) { const a = j * NU + i, b = a + 1, c = a + NU, d = c + 1; ri.push(a, b, c, b, d, c); }
+    { const a = ri[0], b = ri[1], c = ri[2], ux = rp[b * 3] - rp[a * 3], uz = rp[b * 3 + 2] - rp[a * 3 + 2], vx = rp[c * 3] - rp[a * 3], vz = rp[c * 3 + 2] - rp[a * 3 + 2];
+      if (uz * vx - ux * vz < 0) for (let i = 0; i < ri.length; i += 3) { const t = ri[i + 1]; ri[i + 1] = ri[i + 2]; ri[i + 2] = t; } } // triangles tournés vers le haut
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(ruv, 2)); g.setIndex(ri); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, mat); m.frustumCulled = false; scene.add(m);
+  }
   const rmat = new THREE.MeshLambertMaterial({ map: roadTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); oldPC(rmat, 'road');
-  const road = new THREE.Mesh(rg, rmat); road.frustumCulled = false; scene.add(road);
+  ribbon(PA, rmat, 0);
 
   // ---- lumières : soleil bas, chaud, venant de la gauche
   const hemi = new THREE.HemisphereLight(0x8a7bff, 0x3a2a48, 1.9), sun = new THREE.DirectionalLight(0xffa585, 2.1); sun.position.set(-60, 25, 30);
@@ -185,7 +193,7 @@ export async function createScene(canvas) {
   // ---- bornes blanches à bande rouge
   const bw = new THREE.MeshLambertMaterial({ color: 0xe9e7e2 }), br = new THREE.MeshLambertMaterial({ color: 0xcc1a14, emissive: 0x2a0402 }); oldPC(bw, 'bw'); oldPC(br, 'br');
   const bBody = new THREE.CylinderGeometry(.07, .075, .78, 10), bCap = new THREE.SphereGeometry(.075, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), bBand = new THREE.CylinderGeometry(.0725, .0725, .13, 10);
-  [[2.0, 5.6], ...[50, 95, 150].map(q => [roadX(q) - 4.15, q])].forEach(([bx, q]) => {
+  [[-1.6, 5.0], ...[50, 95, 150].map(q => [roadX(q) - 2.0, q])].forEach(([bx, q]) => {
     const G = new THREE.Group();
     const b = new THREE.Mesh(bBody, bw); b.position.y = .39; const c = new THREE.Mesh(bCap, bw); c.position.y = .78; c.scale.y = 1.3; const e = new THREE.Mesh(bBand, br); e.position.y = .6;
     G.add(b, c, e); G.position.set(bx, H(bx, -q) - .03, -q); scene.add(G);
@@ -223,7 +231,15 @@ export async function createScene(canvas) {
     oldPC(mm, isSign ? 'sign' : 'post'); o.material = mm; signMats.push(mm);
     if (KEYS[o.name]) signs.push({ mesh: o, key: KEYS[o.name], faceZ: KEYS[o.name] === 'projets' || KEYS[o.name] === 'collaborations' ? 1 : -1 });
   });
-  post.add(pg.scene); post.position.set(.3, H(.3, -5.1) - .05, -5.1); post.rotation.z = .07; // pivote autour du pied : le haut penche vers la gauche
+  post.add(pg.scene); post.position.set(-.55, H(-.55, -5.1) - .05, -5.1); post.rotation.z = .07; // pivote autour du pied : le haut penche vers la gauche
+  // petit coffret électrique au pied du poteau (un peu à gauche), avec son chapeau de magicien qui frétille au vent
+  const ag = await new GLTFLoader().loadAsync('./armoire.glb'); let hat = null; const hatQ = new THREE.Quaternion(), qTmp = new THREE.Quaternion(), eTmp = new THREE.Euler();
+  ag.scene.traverse(o => {
+    if (!o.isMesh) return; const old = o.material, isHat = o.name === 'Cone';
+    const mm = new THREE.MeshLambertMaterial({ map: old.map, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: old.map, emissiveIntensity: .2 }); oldPC(mm, isHat ? 'hat' : 'cab'); o.material = mm; signMats.push(mm);
+    if (isHat) { hat = o; hatQ.copy(o.quaternion); }
+  });
+  ag.scene.position.set(-2.7, 0, .6); post.add(ag.scene);
   // liseret : copie du panneau légèrement agrandie, placée derrière lui => épouse exactement sa forme (pointe comprise)
   const RED = C(1, .1, .05), YEL = C(1, .85, .1);
   signs.forEach(sg => {
@@ -271,6 +287,10 @@ export async function createScene(canvas) {
   function draw(t, dt) {
     cirrus.forEach(c => { c.userData.az += dt * .0052; if (c.userData.az > 1.05) c.userData.az = -1.05; c.position.copy(dir(c.userData.az, c.userData.el, 430)); c.material.opacity = .3 * (1 - night * .6); });
     wireT.value = t / 1000;
+    if (hat) { // vent : léger balancement permanent + rafales de temps en temps où le chapeau frétille
+      const ts = t / 1000, g = Math.pow(Math.max(0, Math.sin(ts * .45)), 8);
+      hat.quaternion.copy(hatQ).multiply(qTmp.setFromEuler(eTmp.set(Math.sin(ts * 1.3) * .025 + g * Math.sin(ts * 17) * .14, 0, Math.sin(ts * 1.1 + 1) * .03 + g * Math.sin(ts * 13 + 2) * .16)));
+    }
     const fade = 1 - sstep(.45, .8, night); post.visible = night < .85; signMats.forEach(m => { m.transparent = fade < 1; m.opacity = fade; });
     signs.forEach(sg => { // liseret jaune au survol ; clignote rouge / jaune au clic
       const c = flashKey === sg.key ? (((t - flashT0) / 70 | 0) % 2 ? YEL : RED) : hoverKey === sg.key ? YEL : null;
@@ -294,8 +314,8 @@ export async function createScene(canvas) {
     const half = Math.min(40, Math.max(25, Math.atan(Math.tan(32 * Math.PI / 180) / cam.aspect) * 180 / Math.PI)); // champ plus large en portrait
     cam.fov = half * 2; cam.updateProjectionMatrix(); TH = Math.tan(half * Math.PI / 180);
     camYaw = YAW * sstep(1.3, .7, cam.aspect); cam.rotation.y = -camYaw; // sur téléphone (portrait) : caméra tournée vers la droite pour voir la borne
-    pitchDay = CREST_ELEV + Math.atan(.16 * TH); pitch = pitchDay + prog * (NIGHT_PITCH - pitchDay); // la crête reste à ~42 % de la hauteur d'écran
-    post.scale.setScalar(.12 + .1 * sstep(1.2, .6, cam.aspect)); // panneaux plus grands (plus faciles à toucher) en portrait
+    pitchDay = CREST_ELEV + Math.atan(.08 * TH); pitch = pitchDay + prog * (NIGHT_PITCH - pitchDay); // la crête reste à ~46 % de la hauteur d'écran
+    post.scale.setScalar(.15 + .04 * sstep(1.2, .6, cam.aspect)); { const px = -.55 + .75 * sstep(1.2, .6, cam.aspect); post.position.set(px, H(px, -5.1) - .05, -5.1); } // en portrait : poteau un peu plus au centre pour que les panneaux ne soient pas coupés // panneaux plus grands (plus faciles à toucher) en portrait
     const tx2 = TH * cam.aspect;
     moons.forEach(sp => {
       const { nx, ny } = sp.userData, k = nx * tx2, el = pitchDay + Math.atan(ny * TH); let az = Math.atan(k);

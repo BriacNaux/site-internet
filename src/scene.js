@@ -158,16 +158,7 @@ export async function createScene(canvas) {
   const imat = new THREE.MeshLambertMaterial({ color: 0xb8bcc0 }); oldPC(imat, 'insul');
   const PH = 9, poleGeo = new THREE.CylinderGeometry(.11, .15, PH, 8), armGeo = new THREE.BoxGeometry(2.4, .12, .13), braceGeo = new THREE.BoxGeometry(.9, .07, .08), insGeo = new THREE.CylinderGeometry(.04, .06, .2, 6);
   poleGeo.translate(0, PH / 2, 0); poleGeo.attributes.uv.array.forEach((v, i, a) => { if (i % 2) a[i] = v * 3; });
-  const poles = [], line = [16, 26], step = [-27.5, 14], att = [[-.9, PH - .1, 0], [.9, PH - .1, 0], [0, PH + .32, 0]];
-  for (let k = -1; k <= 4; k++) {
-    const px = line[0] + step[0] * k, pq = line[1] + step[1] * k, G = new THREE.Group();
-    G.add(new THREE.Mesh(poleGeo, wmat));
-    const arm = new THREE.Mesh(armGeo, wmat); arm.position.y = PH - .35; G.add(arm);
-    [-1, 1].forEach(s => { const b = new THREE.Mesh(braceGeo, wmat); b.position.set(s * .55, PH - .75, 0); b.rotation.z = s * -.7; G.add(b); });
-    att.forEach(([ax, ay]) => { const i = new THREE.Mesh(insGeo, imat); i.position.set(ax, ay - .08 + (ax === 0 ? .2 : 0), 0); G.add(i); });
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(.15, .2, 8), wmat); cap.position.y = PH + .1; G.add(cap);
-    G.position.set(px, H(px, -pq) - .2, -pq); G.rotation.y = Math.atan(step[0] / -step[1]); G.updateMatrixWorld(true); scene.add(G); poles.push(G);
-  }
+  const line = [16, 26], step = [-27.5, 14], att = [[-.9, PH - .1, 0], [.9, PH - .1, 0], [0, PH + .32, 0]]; let poles = [], poleRoot = null, poleVariant = null;
   const wireT = { value: 0 }, wireMat = new THREE.MeshBasicMaterial({ color: 0x17171d }); // léger vent : les câbles ondulent
   wireMat.customProgramCacheKey = () => 'wire';
   wireMat.onBeforeCompile = sh => {
@@ -179,13 +170,27 @@ export async function createScene(canvas) {
         transformed.x+=sin(uTime*.9+aPh*1.7+aU*2.5)*sw*.05;
         transformed.z+=sin(uTime*1.1+aPh*.6+aU*3.1)*sw*.05;`);
   };
+  function buildPoles(phone) { // poteaux + câbles (reconstruits si on passe de l'ordinateur au téléphone, ex. rotation de l'écran)
+    if (poleRoot) { scene.remove(poleRoot); poleRoot.traverse(o => { if (o.isMesh && o.material === wireMat) o.geometry.dispose(); }); }
+    poleRoot = new THREE.Group(); scene.add(poleRoot); poles = []; poleVariant = phone;
+  for (let k = -1; k <= 4; k++) {
+    let px = line[0] + step[0] * k, pq = line[1] + step[1] * k; if (phone && k === 1) { px = -17.4; pq = 47.7; } const G = new THREE.Group(); // téléphone : le 2e poteau est éloigné (et à gauche) pour ne pas être caché par le panneau « À propos »
+    G.add(new THREE.Mesh(poleGeo, wmat));
+    const arm = new THREE.Mesh(armGeo, wmat); arm.position.y = PH - .35; G.add(arm);
+    [-1, 1].forEach(s => { const b = new THREE.Mesh(braceGeo, wmat); b.position.set(s * .55, PH - .75, 0); b.rotation.z = s * -.7; G.add(b); });
+    att.forEach(([ax, ay]) => { const i = new THREE.Mesh(insGeo, imat); i.position.set(ax, ay - .08 + (ax === 0 ? .2 : 0), 0); G.add(i); });
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(.15, .2, 8), wmat); cap.position.y = PH + .1; G.add(cap);
+    G.position.set(px, H(px, -pq) - .2, -pq); G.rotation.y = Math.atan(step[0] / -step[1]); G.updateMatrixWorld(true); poleRoot.add(G); poles.push(G);
+  }
   for (let i = 0; i < poles.length - 1; i++) for (const a of att) {
     const p0 = poles[i].localToWorld(new THREE.Vector3(...a)), p1 = poles[i + 1].localToWorld(new THREE.Vector3(...a)), pts = [];
     for (let s = 0; s <= 24; s++) { const u = s / 24, p = p0.clone().lerp(p1, u); p.y -= 1.5 * 4 * u * (1 - u); pts.push(p); }
     const tg2 = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, .018, 4, false), nv = tg2.attributes.position.count, au = new Float32Array(nv), ph = new Float32Array(nv).fill(rnd(6.28));
     for (let v = 0; v < nv; v++) au[v] = Math.floor(v / 5) / 24; // 5 sommets par anneau (4 segments radiaux + 1)
     tg2.setAttribute('aU', new THREE.BufferAttribute(au, 1)); tg2.setAttribute('aPh', new THREE.BufferAttribute(ph, 1));
-    scene.add(new THREE.Mesh(tg2, wireMat));
+    poleRoot.add(new THREE.Mesh(tg2, wireMat));
+  }
+
   }
 
   // ---- bornes blanches à bande rouge
@@ -501,7 +506,7 @@ export async function createScene(canvas) {
     cam.fov = half * 2; cam.updateProjectionMatrix(); TH = Math.tan(half * Math.PI / 180);
     camYaw = YAW * sstep(1.3, .7, cam.aspect); cam.rotation.y = -camYaw; // sur téléphone (portrait) : caméra tournée vers la droite pour voir la borne
     pitchDay = CREST_ELEV + Math.atan(.08 * TH); pitch = pitchDay + prog * (NIGHT_PITCH - pitchDay); // la crête reste à ~46 % de la hauteur d'écran
-    const tp = sstep(1.2, .6, cam.aspect); // 0 = ordinateur, 1 = téléphone en portrait
+    const tp = sstep(1.2, .6, cam.aspect); if (poleVariant !== (tp > .5)) buildPoles(tp > .5); // 0 = ordinateur, 1 = téléphone en portrait
     const ps = .15 + .1 * tp, pq = 5.1 + .3 * tp, px = -2.3 + .75 * tp; // téléphone : poteau plus proche, plus grand
     cam.position.x = -1.75 * tp; // téléphone : caméra décalée à gauche => poteau et coffret restent sur le gazon, sans être rognés
     post.scale.setScalar(ps); post.position.set(px, H(px, -pq) - .05, -pq);

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const CAM_Y = 2, CAM_Z = 0, YAW = .03, NIGHT_PITCH = .8, OBJ_D = 6, CREST_ELEV = .0253, ROAD_W = 4.2, ASPHALT = .858;
+const CAM_Y = 2, CAM_Z = 0, YAW = .03, NIGHT_PITCH = .8, OBJ_D = 6, CREST_ELEV = .034, ROAD_W = 4.2, ASPHALT = .858;
 const rnd = (a = 1, b = 0) => b + Math.random() * a;
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const C = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
@@ -12,7 +12,7 @@ const dir = (az, el, d) => new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.s
 
 // ---------- topographie : q = distance devant la caméra (q = -z)
 // Axe de la route (x, q) : arrive par la droite au premier plan, tourne vers le fond puis serpente en S (droite, gauche, droite...) jusqu'à la crête.
-const CPA = [[40, 3.3], [22, 3.1], [11, 3.0], [5.8, 3.0], [2.7, 3.3], [1.15, 4.4], [.7, 6.3], [1.3, 9], [3.2, 12.5], [6.5, 16], [9.8, 20], [11.8, 25], [11, 31], [8, 37], [4.5, 43], [2.5, 50], [2.8, 58], [5.5, 68], [10, 80], [16, 94], [22, 108], [28, 122], [35, 138], [44, 156], [53, 178], [60, 210], [65, 260], [69, 320]];
+const CPA = [[40, 3.3], [22, 3.1], [11, 3.0], [5.8, 3.0], [2.7, 3.3], [1.15, 4.4], [.8, 6.3], [1.4, 9], [2.9, 12.5], [4.9, 16], [6.9, 20], [8.2, 25], [7.9, 31], [6.4, 37], [4.8, 43], [3.9, 50], [4.0, 58], [5.8, 68], [9, 80], [14, 94], [20, 108], [27, 122], [34, 138], [43, 156], [52, 178], [60, 210], [65, 260], [69, 320]];
 const crv = cp => new THREE.CatmullRomCurve3(cp.map(([x, q]) => new THREE.Vector3(x, 0, q)), false, 'centripetal');
 const PA = crv(CPA).getSpacedPoints(700), RPTS = PA;
 const RX = RPTS.map(p => p.x), RQ = RPTS.map(p => p.z), GR = new Map(), gk = (a, b) => a * 4096 + b;
@@ -24,12 +24,12 @@ function roadNear(x, q) {
   RD = Math.sqrt(best); RI = bi;
 }
 const roadX = q => { for (let i = 0; i < PA.length; i++) if (RQ[i] >= q && RQ[i] > 11) return RX[i]; return RX[PA.length - 1]; }; // x de l'axe à la distance q (partie qui monte)
-const hr = q => 6 * Math.exp(-(((q - 170) / 105) ** 2)); // profil de la montée : la crête (q ~ 140-170) fait l'horizon
+const hr = q => 7.5 * Math.exp(-(((q - 170) / 105) ** 2)); // profil de la montée : la crête (q ~ 140-170) fait l'horizon
 const nn = (x, z) => (Math.sin(x * .083 + z * .047) + Math.sin(x * .041 - z * .093 + 1.7) + .5 * Math.sin(x * .21 + z * .17 + .6)) / 2.5;
 function H(x, z) {
   const q = -z; roadNear(x, q); const dist = RD, ri = RI, h0 = hr(q);
-  let y = h0 + 3.2 * Math.exp(-Math.max(q, 0) / 55) * sstep(1.5, 14, dist) * (1 + .25 * nn(x * .5, z * .5)); // talus, plus marqués près de la caméra
-  y += .09 * x * sstep(8, 60, q); // plan légèrement incliné : l'horizon est une quasi-droite, plus haute à droite
+  let y = h0 + 3.2 * Math.exp(-Math.max(q, 0) / 55) * sstep(1.5, 14, dist) * (1 + .25 * nn(x * .5, z * .5)) * (1 - .85 * sstep(0, -30, x)); // talus : presque rien à gauche // talus, plus marqués près de la caméra
+  y += .1 * x * sstep(8, 60, q); // plan légèrement incliné : l'horizon est une quasi-droite, plus haute à droite
   y += .4 * nn(x, z) + .12 * nn(x * 3.1, z * 3.1) + .35 * nn(x * .3, z * .3) * sstep(60, 170, q); // ondulations douces
   const w = 1 - sstep(2.2, 8, dist); return ri < 0 ? y : y * (1 - w) + hr(RQ[ri]) * w; // la route est creusée dans la pente
 }
@@ -158,7 +158,7 @@ export async function createScene(canvas) {
   const imat = new THREE.MeshLambertMaterial({ color: 0xb8bcc0 }); oldPC(imat, 'insul');
   const PH = 9, poleGeo = new THREE.CylinderGeometry(.11, .15, PH, 8), armGeo = new THREE.BoxGeometry(2.4, .12, .13), braceGeo = new THREE.BoxGeometry(.9, .07, .08), insGeo = new THREE.CylinderGeometry(.04, .06, .2, 6);
   poleGeo.translate(0, PH / 2, 0); poleGeo.attributes.uv.array.forEach((v, i, a) => { if (i % 2) a[i] = v * 3; });
-  const poles = [], line = [10.5, 26], step = [-27.5, 14], att = [[-.9, PH - .1, 0], [.9, PH - .1, 0], [0, PH + .32, 0]];
+  const poles = [], line = [16, 26], step = [-27.5, 14], att = [[-.9, PH - .1, 0], [.9, PH - .1, 0], [0, PH + .32, 0]];
   for (let k = -1; k <= 4; k++) {
     const px = line[0] + step[0] * k, pq = line[1] + step[1] * k, G = new THREE.Group();
     G.add(new THREE.Mesh(poleGeo, wmat));
@@ -237,14 +237,24 @@ export async function createScene(canvas) {
     const mm = new THREE.MeshLambertMaterial({ map: old.map, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: old.map, emissiveIntensity: .2 }); oldPC(mm, isHat ? 'hat' : 'cab'); o.material = mm; signMats.push(mm);
     if (isHat) { hat = o; hatQ.copy(o.quaternion); }
   });
-  const cab = ag.scene; cab.rotation.y = .5; scene.add(cab); // tourné vers la droite de la caméra
+  const cab = ag.scene; cab.rotation.y = .85; scene.add(cab); // tourné vers la droite de la caméra
   // liseret : copie du panneau légèrement agrandie, placée derrière lui => épouse exactement sa forme (pointe comprise)
   const RED = C(1, .1, .05), YEL = C(1, .85, .1);
   signs.forEach(sg => {
-    const ol = new THREE.Mesh(sg.mesh.geometry, new THREE.MeshBasicMaterial({ color: YEL, side: THREE.DoubleSide, transparent: true, depthWrite: false, fog: false }));
+    const gg = sg.mesh.geometry; gg.computeBoundingBox(); const bb = gg.boundingBox, cxy = [(bb.max.x + bb.min.x) / 2, (bb.max.y + bb.min.y) / 2], hx = (bb.max.x - bb.min.x) / 2, hy = (bb.max.y - bb.min.y) / 2;
+    const mt = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
+      uniforms: { uColor: { value: YEL.clone() }, uOp: { value: 1 }, uTime: { value: 0 }, uC: { value: new THREE.Vector2(...cxy) }, uH: { value: new THREE.Vector2(hx, hy) }, uS: { value: new THREE.Vector2(sg.mesh.scale.x, sg.mesh.scale.y) } },
+      vertexShader: 'varying vec2 vP;void main(){vP=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: `uniform vec3 uColor;uniform float uOp,uTime;uniform vec2 uC,uH,uS;varying vec2 vP;
+        void main(){ // tirets qui suivent le contour : abscisse curviligne approchée sur le rectangle englobant
+          vec2 p=(vP-uC)/uH; float a=uH.x*uS.x,b=uH.y*uS.y,d;
+          if(abs(p.x)>=abs(p.y)){ d=p.x>0.?b*(p.y+1.):2.*b+2.*a+b*(1.-p.y); } else { d=p.y>0.?2.*b+a*(1.-p.x):4.*b+2.*a+a*(p.x+1.); }
+          if(fract((d-uTime*1.6)/.9)>.55) discard;
+          gl_FragColor=vec4(uColor,uOp);}` });
+    const ol = new THREE.Mesh(gg, mt);
     ol.scale.set(1 + .22 / sg.mesh.scale.x, 1 + .22 / sg.mesh.scale.y, 1); ol.position.z = -sg.faceZ * .7; ol.visible = false; sg.mesh.add(ol); sg.outline = ol;
   });
-  let hoverKey = null, flashKey = null, flashT0 = 0;
+  let hoverKey = null, flashKey = null, flashT0 = 0, gustT0 = -1e9;
   // quel panneau est sous le doigt / la souris ? (rectangle écran du panneau, élargi pour le tactile)
   const pv = new THREE.Vector3();
   function pick(cx, cy) {
@@ -262,10 +272,17 @@ export async function createScene(canvas) {
     return best;
   }
 
+  const hp = new THREE.Vector3();
+  function hatHit(cx, cy) { // le chapeau est-il sous le doigt / la souris ?
+    if (!hat || night > .02) return false; hat.getWorldPosition(hp); hp.y += .12 * cab.scale.x / .195; hp.project(cam); if (hp.z > 1) return false;
+    const r2 = canvas.getBoundingClientRect(), X = (hp.x + 1) / 2 * r2.width + r2.left, Y = (1 - hp.y) / 2 * r2.height + r2.top;
+    return Math.hypot(cx - X, cy - Y) < Math.max(34, r2.height * .05);
+  }
+  addEventListener('click', e => { if (hatHit(e.clientX, e.clientY)) gustT0 = performance.now(); });
   addEventListener('pointermove', e => {
     if (e.pointerType && e.pointerType !== 'mouse') return;
     const k = night > .02 ? null : pick(e.clientX, e.clientY);
-    if (k !== hoverKey) { hoverKey = k; document.body.style.cursor = k ? 'pointer' : ''; }
+    if (k !== hoverKey) hoverKey = k; document.body.style.cursor = k || hatHit(e.clientX, e.clientY) ? 'pointer' : '';
   });
   document.documentElement.addEventListener('mouseleave', () => { hoverKey = null; document.body.style.cursor = ''; });
 
@@ -293,13 +310,14 @@ export async function createScene(canvas) {
     cirrus.forEach(c => { c.userData.az += dt * .0052; if (c.userData.az > 1.05) c.userData.az = -1.05; c.position.copy(dir(c.userData.az, c.userData.el, 430)); c.material.opacity = .3 * (1 - night * .6); });
     wireT.value = t / 1000;
     if (hat) { // vent : léger balancement permanent + rafales de temps en temps où le chapeau frétille
-      const ts = t / 1000, g = Math.pow(Math.max(0, Math.sin(ts * .5)), 30); // rafale brève toutes les ~12 s
-      hat.quaternion.copy(hatQ).multiply(qTmp.setFromEuler(eTmp.set(Math.sin(ts * 1.3) * .012 + g * Math.sin(ts * 14) * .045, 0, Math.sin(ts * 1.1 + 1) * .015 + g * Math.sin(ts * 11 + 2) * .055)));
+      const ts = t / 1000, g = Math.pow(Math.max(0, Math.sin(ts * .5)), 30), gt = t - gustT0, ge = gt < 0 || gt > 1400 ? 0 : (gt < 60 ? gt / 60 : Math.exp(-(gt - 60) / 330)); // rafale ambiante brève + coup de vent au clic (vif, net)
+      hat.quaternion.copy(hatQ).multiply(qTmp.setFromEuler(eTmp.set(Math.sin(ts * 1.3) * .012 + g * Math.sin(ts * 22) * .05 + ge * Math.sin(gt * .027) * .11, 0, Math.sin(ts * 1.1 + 1) * .015 + g * Math.sin(ts * 17 + 2) * .06 + ge * Math.sin(gt * .021 + 1) * .13)));
     }
     const fade = 1 - sstep(.45, .8, night); post.visible = cab.visible = night < .85; signMats.forEach(m => { m.transparent = fade < 1; m.opacity = fade; });
     signs.forEach(sg => { // liseret jaune au survol ; clignote rouge / jaune au clic
-      const c = flashKey === sg.key ? (((t - flashT0) / 70 | 0) % 2 ? YEL : RED) : hoverKey === sg.key ? YEL : null;
-      sg.outline.visible = !!c && fade > .02; if (c) { sg.outline.material.color.copy(c); sg.outline.material.opacity = fade; }
+      const fl = flashKey === sg.key && t - flashT0 < 1000; // clignotement : 1 seconde
+      const c = fl ? (((t - flashT0) / 70 | 0) % 2 ? YEL : RED) : hoverKey === sg.key || flashKey === sg.key ? YEL : null;
+      sg.outline.visible = !!c && fade > .02; if (c) { const u = sg.outline.material.uniforms; u.uColor.value.copy(c); u.uOp.value = fade; u.uTime.value = t / 1000; }
     });
     if (t > nextBird && night < .3) { spawnBirds(t); nextBird = t + 3000 + Math.random() * 4000; }
     birds.forEach(b => {
@@ -321,9 +339,9 @@ export async function createScene(canvas) {
     camYaw = YAW * sstep(1.3, .7, cam.aspect); cam.rotation.y = -camYaw; // sur téléphone (portrait) : caméra tournée vers la droite pour voir la borne
     pitchDay = CREST_ELEV + Math.atan(.08 * TH); pitch = pitchDay + prog * (NIGHT_PITCH - pitchDay); // la crête reste à ~46 % de la hauteur d'écran
     const tp = sstep(1.2, .6, cam.aspect); // 0 = ordinateur, 1 = téléphone en portrait
-    const ps = .15 + .09 * tp, pq = 5.1 + 3.3 * tp, px = -1.0 - .3 * tp; // sur téléphone : poteau plus loin et à gauche de la route, panneaux plus grands
+    const ps = .15 + .1 * tp, pq = 5.1 + 1.9 * tp, px = -2.3 + 1.2 * tp; // poteau hors de la route ; sur téléphone un peu plus loin mais plus grand
     post.scale.setScalar(ps); post.position.set(px, H(px, -pq) - .05, -pq);
-    const k = ps / .15, cx = px - (.42 - .17 * tp) * k, cz = -pq + 1.1; // coffret : à gauche du poteau et ~1 m plus près de la caméra
+    const k = ps / .15, cx = px - (.28 - .28 * tp) * k, cz = -pq + .6; // coffret légèrement en retrait de l'écran
     cab.scale.setScalar(.195 * k); cab.position.set(cx, H(cx, cz) - .02, cz);
     const tx2 = TH * cam.aspect;
     moons.forEach(sp => {

@@ -237,7 +237,7 @@ export async function createScene(canvas) {
     const mm = new THREE.MeshLambertMaterial({ map: old.map, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: old.map, emissiveIntensity: .2 }); oldPC(mm, isHat ? 'hat' : 'cab'); o.material = mm; signMats.push(mm);
     if (isHat) { hat = o; hatQ.copy(o.quaternion); }
   });
-  const cab = ag.scene; cab.rotation.y = .85; scene.add(cab); // tourné vers la droite de la caméra
+  const cab = ag.scene; cab.rotation.y = 1.46; scene.add(cab); // tourné vers la droite de la caméra
   // liseret : copie du panneau légèrement agrandie, placée derrière lui => épouse exactement sa forme (pointe comprise)
   const RED = C(1, .1, .05), YEL = C(1, .85, .1);
   signs.forEach(sg => {
@@ -254,10 +254,97 @@ export async function createScene(canvas) {
     const ol = new THREE.Mesh(gg, mt);
     ol.scale.set(1 + .22 / sg.mesh.scale.x, 1 + .22 / sg.mesh.scale.y, 1); ol.position.z = -sg.faceZ * .7; ol.visible = false; sg.mesh.add(ol); sg.outline = ol;
   });
+
+  // ---- rouge-gorge posé sur le haut du panneau PROJETS (avant la pointe). Il regarde à gauche / à droite, cligne, remue la queue, sautille ; au clic il s'envole vers la droite.
+  const prj = signs.find(g => g.key === 'projets');
+  post.updateMatrixWorld(true); prj.mesh.updateWorldMatrix(true, false);
+  const bbP = prj.mesh.geometry.boundingBox, toPost = post.matrixWorld.clone().invert().multiply(prj.mesh.matrixWorld);
+  const perch = new THREE.Vector3(bbP.min.x + .78 * (bbP.max.x - bbP.min.x), bbP.max.y, (bbP.max.z + bbP.min.z) / 2).applyMatrix4(toPost);
+  const RS = 1.7; // taille (unités du poteau) : un peu plus grand que nature pour rester lisible
+  const rob = new THREE.Group(); rob.position.copy(perch); rob.scale.setScalar(RS); post.add(rob);
+  const pitchG = new THREE.Group(), yawG = new THREE.Group(), bodyG = new THREE.Group(); rob.add(pitchG); pitchG.add(yawG); yawG.add(bodyG);
+  const vcol = (geo, fn) => { const ps = geo.attributes.position, cs = new Float32Array(ps.count * 3), v = new THREE.Vector3(), c = new THREE.Color(); for (let i = 0; i < ps.count; i++) { v.fromBufferAttribute(ps, i).normalize(); fn(v, c); cs[i * 3] = c.r; cs[i * 3 + 1] = c.g; cs[i * 3 + 2] = c.b; } geo.setAttribute('color', new THREE.BufferAttribute(cs, 3)); return geo; };
+  const mixc = (c, r, g, b, w) => { const t = new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace); c.lerp(t, Math.min(1, Math.max(0, w))); };
+  const mkV = key => { const m = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x000000 }); oldPC(m, key); signMats.push(m); return m; };
+  const mkP = (hex, key) => { const m = new THREE.MeshLambertMaterial({ color: hex, side: THREE.DoubleSide }); oldPC(m, key); signMats.push(m); return m; };
+  const bodyGeo = vcol(new THREE.SphereGeometry(.3, 18, 14), (n, c) => {
+    c.setRGB(0, 0, 0); mixc(c, .34, .23, .13, 1);                       // dos brun olive
+    mixc(c, .5, .42, .33, sstep(-.15, -.55, n.y));                    // flancs gris-brun
+    mixc(c, 1, .3, .04, sstep(-.1, .3, -n.x) * sstep(-.8, -.3, n.y)); // poitrine orange
+    mixc(c, .8, .76, .66, sstep(-.6, -.92, n.y)); // ventre clair
+  });
+  const body = new THREE.Mesh(bodyGeo, mkV('robinB')); body.scale.set(1.3, 1, .88); bodyG.add(body); bodyG.position.y = .4; bodyG.rotation.z = -.42;
+  const headG = new THREE.Group(); headG.position.set(-.34, .12, 0); bodyG.add(headG); // le cou : on tourne ici
+  const headGeo = vcol(new THREE.SphereGeometry(.19, 16, 12), (n, c) => {
+    c.setRGB(0, 0, 0); mixc(c, .36, .25, .14, 1);
+    mixc(c, 1, .3, .04, sstep(-.05, .35, -n.x) * sstep(.75, .25, n.y));  // face et gorge orange
+    mixc(c, .62, .58, .52, sstep(.2, .6, -n.x) * sstep(.45, .05, Math.abs(n.y + .55)) * .0);
+  });
+  const head = new THREE.Mesh(headGeo, mkV('robinH')); head.position.set(-.06, .1, 0); headG.add(head);
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(.034, .13, 6), mkP(0x2a211b, 'robinK')); beak.rotation.z = Math.PI / 2; beak.position.set(-.27, .09, 0); headG.add(beak);
+  const eyeM = mkP(0x050403, 'robinE'), eyes = [1, -1].map(z => { const e = new THREE.Mesh(new THREE.SphereGeometry(.036, 8, 6), eyeM); e.position.set(-.17, .15, z * .125); headG.add(e); return e; });
+  const tailG = new THREE.Group(); tailG.position.set(.36, .0, 0); bodyG.add(tailG);
+  const tailGeo = new THREE.BoxGeometry(.4, .03, .15); tailGeo.translate(.2, 0, 0); tailG.add(new THREE.Mesh(tailGeo, mkP(0x5a4230, 'robinT')));
+  const wingM = mkP(0x5b4430, 'robinW'), wingGeo = new THREE.SphereGeometry(.2, 10, 8);
+  const folded = [1, -1].map(z => { const w = new THREE.Mesh(wingGeo, wingM); w.scale.set(1.5, .75, .3); w.position.set(.06, .0, z * .2); w.rotation.z = .12; bodyG.add(w); return w; });
+  const legM = mkP(0x3a2a20, 'robinL'), legs = [1, -1].map(z => { const l = new THREE.Mesh(new THREE.CylinderGeometry(.013, .013, .24, 5), legM); l.geometry.translate(0, .12, 0); l.position.set(-.02, 0, z * .08); rob.add(l); return l; });
+  const fw = [1, -1].map(z => { const g2 = new THREE.Group(), m2 = new THREE.Mesh(new THREE.SphereGeometry(.2, 10, 6), wingM); m2.scale.set(1.2, .12, 2.1); m2.position.z = z * .42; g2.add(m2); g2.position.set(.02, .1, z * .1); g2.visible = false; bodyG.add(g2); return g2; });
+  let rst = 'perch', yaw = .5, yawT = .5, hoff = 0, hFrom = 0, hTo = 0, hT0 = 0, hDur = .2, hRoll = 0, rollT = 0, hNext = 1.5, bNext = 3, b0 = -9, fNext = 4, f0 = -9, hopNext = 8, hop0 = -9, tFly = 0, tGone = 0, tBack = 0;
+  const rr = (a, b) => a + Math.random() * (b - a), LOOK = [-.25, .1, .6, 1.5, 1.9, 2.2];
+  const rv = new THREE.Vector3();
+  function robinHit(cx, cy) {
+    if (rst !== 'perch' || night > .02) return false; rob.getWorldPosition(rv); rv.y += .0; rv.project(cam); if (rv.z > 1) return false;
+    const r2 = canvas.getBoundingClientRect(), X = (rv.x + 1) / 2 * r2.width + r2.left, Y = (1 - rv.y) / 2 * r2.height + r2.top - r2.height * .012;
+    return Math.hypot(cx - X, cy - Y) < Math.max(30, r2.height * .045);
+  }
+  function robinFly() { if (rst !== 'perch') return; rst = 'fly'; tFly = performance.now() / 1000; yawT = Math.PI; hTo = hFrom = hoff; fw.forEach(g2 => g2.visible = true); folded.forEach(w => w.visible = false); }
+  function updRobin(ts, dt) {
+    const ez = k => 1 - (1 - k) ** 3;
+    yaw += (yawT - yaw) * Math.min(1, dt * (rst === 'perch' ? 6 : 12)); yawG.rotation.y = yaw;
+    if (rst === 'perch') {
+      if (ts > hNext) { // coup d'œil : le cou pivote vite, puis s'immobilise
+        hFrom = hoff; do { hTo = LOOK[(Math.random() * LOOK.length) | 0]; } while (Math.abs(hTo - hFrom) < .3);
+        hT0 = ts; hDur = rr(.12, .26); rollT = rr(-.28, .28); hNext = ts + (Math.random() < .3 ? rr(.35, .8) : rr(1.6, 5));
+      }
+      const k = Math.min(1, (ts - hT0) / hDur); hoff = hFrom + (hTo - hFrom) * ez(k); hRoll += (rollT - hRoll) * Math.min(1, dt * 8);
+      headG.rotation.y = hoff + Math.sin(ts * 5.3) * .02 * (1 - k * .5); headG.rotation.x = hRoll; headG.rotation.z = .05 * Math.sin(ts * 2.1) + (Math.abs(hoff) > 1.2 ? -.08 : 0);
+      if (ts > bNext) { b0 = ts; bNext = ts + rr(2, 6.5); }
+      const bk = ts - b0, bs = bk < .16 ? Math.max(.08, Math.abs(bk - .08) / .08) : 1; eyes.forEach(e => e.scale.y = bs);
+      if (ts > fNext) { f0 = ts; fNext = ts + rr(2.5, 8); }
+      const fk = ts - f0; tailG.rotation.z = fk < .9 ? Math.max(0, Math.sin(fk * 17)) * Math.exp(-fk * 3.2) * .55 : 0;
+      tailG.rotation.z += Math.sin(ts * 1.7) * .02;
+      if (ts > hopNext) { hop0 = ts; hopNext = ts + rr(9, 22); yawT = Math.min(.95, Math.max(.1, yawT + rr(-.4, .4))); }
+      const hk = (ts - hop0) / .26; rob.position.y = perch.y + (hk >= 0 && hk < 1 ? .4 * 4 * hk * (1 - hk) : 0);
+      bodyG.scale.y = 1 + .018 * Math.sin(ts * 3.3); pitchG.rotation.z = 0;
+      folded.forEach(w => w.rotation.z = .12 + (hk >= 0 && hk < 1 ? .35 * Math.sin(hk * 3.14) : 0));
+      return;
+    }
+    if (rst === 'fly') {
+      const t = ts - tFly, a = .12 + .9 * Math.sin(t * 50);
+      fw[0].rotation.x = -a; fw[1].rotation.x = a; headG.rotation.y += (0 - headG.rotation.y) * Math.min(1, dt * 12); headG.rotation.x = 0; eyes.forEach(e => e.scale.y = 1);
+      const crouch = Math.min(1, t / .14); legs.forEach(l => l.scale.y = t < .1 ? 1 : Math.max(.25, 1 - (t - .1) * 6));
+      rob.position.set(perch.x + 5 * t + 11 * t * t, perch.y + .35 * Math.sin(crouch * 1.57) + 2.6 * t + 1.6 * t * t, perch.z - 0.5 * t);
+      pitchG.rotation.z = .32 * Math.min(1, t * 5); tailG.rotation.z = -.25;
+      rob.getWorldPosition(rv); rv.project(cam);
+      if (t > 4 || rv.x > 1.25 || rv.y > 1.2) { rst = 'gone'; tGone = ts; rob.visible = false; }
+      return;
+    }
+    if (rst === 'gone') { if (ts - tGone > 22 && night < .02) { rst = 'return'; tBack = ts; rob.visible = true; yaw = 0; yawT = 0; fw.forEach(g2 => g2.visible = true); folded.forEach(w => w.visible = false); } return; }
+    if (rst === 'return') { // il revient en volant de la droite et se repose
+      const D = 2.8, k = Math.min(1, (ts - tBack) / D), e = 1 - (1 - k) ** 2.2, t = ts - tBack;
+      const a = (k < .88 ? .12 + .8 * Math.sin(t * 50) : .1 + .3 * Math.sin(t * 50) * (1 - k) * 8) * (k < .97 ? 1 : 0);
+      fw[0].rotation.x = -a; fw[1].rotation.x = a; headG.rotation.y = 0; hoff = 0;
+      rob.position.set(perch.x + 70 * (1 - e), perch.y + 16 * (1 - e) ** 1.5, perch.z - 3 * (1 - e));
+      pitchG.rotation.z = -.2 * (1 - k) + .25 * Math.sin(k * 3.14) * (k > .8 ? 1 : 0); legs.forEach(l => l.scale.y = k > .75 ? Math.min(1, .25 + (k - .75) * 3) : .25);
+      tailG.rotation.z = .3 * Math.sin(k * 3.14);
+      if (k >= 1) { rst = 'perch'; yawT = .5; fw.forEach(g2 => g2.visible = false); folded.forEach(w => w.visible = true); legs.forEach(l => l.scale.y = 1); rob.position.copy(perch); pitchG.rotation.z = 0; hNext = ts + 1; }
+    }
+  }
   let hoverKey = null, flashKey = null, flashT0 = 0, gustT0 = -1e9;
   // quel panneau est sous le doigt / la souris ? (rectangle écran du panneau, élargi pour le tactile)
   const pv = new THREE.Vector3();
   function pick(cx, cy) {
+    if (robinHit(cx, cy)) return null; // cliquer sur l'oiseau ne déclenche pas le panneau
     const rc2 = canvas.getBoundingClientRect(); let best = null, bd = 1e9;
     for (const sg of signs) {
       let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, ok = true;
@@ -278,11 +365,11 @@ export async function createScene(canvas) {
     const r2 = canvas.getBoundingClientRect(), X = (hp.x + 1) / 2 * r2.width + r2.left, Y = (1 - hp.y) / 2 * r2.height + r2.top;
     return Math.hypot(cx - X, cy - Y) < Math.max(34, r2.height * .05);
   }
-  addEventListener('click', e => { if (hatHit(e.clientX, e.clientY)) gustT0 = performance.now(); });
+  addEventListener('click', e => { if (hatHit(e.clientX, e.clientY)) gustT0 = performance.now(); if (robinHit(e.clientX, e.clientY)) robinFly(); });
   addEventListener('pointermove', e => {
     if (e.pointerType && e.pointerType !== 'mouse') return;
     const k = night > .02 ? null : pick(e.clientX, e.clientY);
-    if (k !== hoverKey) hoverKey = k; document.body.style.cursor = k || hatHit(e.clientX, e.clientY) ? 'pointer' : '';
+    if (k !== hoverKey) hoverKey = k; document.body.style.cursor = k || hatHit(e.clientX, e.clientY) || robinHit(e.clientX, e.clientY) ? 'pointer' : '';
   });
   document.documentElement.addEventListener('mouseleave', () => { hoverKey = null; document.body.style.cursor = ''; });
 
@@ -313,6 +400,7 @@ export async function createScene(canvas) {
       const ts = t / 1000, g = Math.pow(Math.max(0, Math.sin(ts * .5)), 30), gt = t - gustT0, ge = gt < 0 || gt > 1400 ? 0 : (gt < 60 ? gt / 60 : Math.exp(-(gt - 60) / 330)); // rafale ambiante brève + coup de vent au clic (vif, net)
       hat.quaternion.copy(hatQ).multiply(qTmp.setFromEuler(eTmp.set(Math.sin(ts * 1.3) * .012 + g * Math.sin(ts * 22) * .05 + ge * Math.sin(gt * .027) * .11, 0, Math.sin(ts * 1.1 + 1) * .015 + g * Math.sin(ts * 17 + 2) * .06 + ge * Math.sin(gt * .021 + 1) * .13)));
     }
+    updRobin(t / 1000, dt);
     const fade = 1 - sstep(.45, .8, night); post.visible = cab.visible = night < .85; signMats.forEach(m => { m.transparent = fade < 1; m.opacity = fade; });
     signs.forEach(sg => { // liseret jaune au survol ; clignote rouge / jaune au clic
       const fl = flashKey === sg.key && t - flashT0 < 1000; // clignotement : 1 seconde

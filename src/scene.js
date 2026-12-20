@@ -375,7 +375,7 @@ export async function createScene(canvas) {
 
   // ---- avions très haut : on ne voit pas les avions, seulement leurs traînées blanches qui persistent longtemps.
   // Un avion apparaît hors de l'écran toutes les 20 s ; au démarrage, un premier avion est déjà dans le ciel visible, avec sa traînée déjà formée.
-  const TR_R = 2300, TR_H = 9500, TR_V = 500, TR_MAX = 160, trails = [];
+  const TR_R = 2300, TR_H = 9500, TR_V = 500, TR_MAX = 260, trails = [];
   const trMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, uniforms: { uNow: { value: 0 }, uNight: { value: 0 }, uPx: { value: 2 } },
     vertexShader: `attribute vec3 aPerp; attribute float aBirth; attribute float aSide; uniform float uNow; uniform float uPx; varying float vA; varying float vS;
@@ -390,14 +390,20 @@ export async function createScene(canvas) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aPerp', new THREE.BufferAttribute(per, 3)); g.setAttribute('aBirth', new THREE.BufferAttribute(bth, 1)); g.setAttribute('aSide', new THREE.BufferAttribute(sd, 1)); g.setIndex(idx);
     g.setDrawRange(0, 0); const mesh = new THREE.Mesh(g, trMat); mesh.frustumCulled = false; scene.add(mesh);
     const T = { mesh, g, S, V, t0: ts, n: 0, last: ts, done: false }, c3 = new THREE.Vector3(), d = new THREE.Vector3(), vp = new THREE.Vector3(), pr = new THREE.Vector3(), P = new THREE.Vector3();
-    T.add = (pt, birth) => {
-      if (T.n >= TR_MAX) { T.done = true; return; }
+    const write = (i, pt, birth) => { // écrit une paire de sommets (les deux bords du ruban) à l'emplacement i
       d.copy(pt).sub(cam.position).normalize(); c3.copy(cam.position).addScaledVector(d, TR_R);
       vp.copy(V).addScaledVector(d, -V.dot(d)).normalize(); pr.crossVectors(d, vp).normalize();
-      for (let s2 = 0; s2 < 2; s2++) { const k = (T.n * 2 + s2), sg = s2 ? 1 : -1; pos.set([c3.x, c3.y, c3.z], k * 3); per.set([pr.x * sg, pr.y * sg, pr.z * sg], k * 3); bth[k] = birth; sd[k] = sg; }
-      T.n++; g.setDrawRange(0, Math.max(0, T.n - 1) * 6);
+      for (let s2 = 0; s2 < 2; s2++) { const k = i * 2 + s2, sg = s2 ? 1 : -1; pos.set([c3.x, c3.y, c3.z], k * 3); per.set([pr.x * sg, pr.y * sg, pr.z * sg], k * 3); bth[k] = birth; sd[k] = sg; }
       ['position', 'aPerp', 'aBirth', 'aSide'].forEach(a => g.attributes[a].needsUpdate = true);
     };
+    T.put = (k0, pt, birth) => { // écrit un point (paire de sommets) dans l'emplacement k0
+      d.copy(pt).sub(cam.position).normalize(); c3.copy(cam.position).addScaledVector(d, TR_R);
+      vp.copy(V).addScaledVector(d, -V.dot(d)).normalize(); pr.crossVectors(d, vp).normalize();
+      for (let s2 = 0; s2 < 2; s2++) { const k = k0 * 2 + s2, sg = s2 ? 1 : -1; pos.set([c3.x, c3.y, c3.z], k * 3); per.set([pr.x * sg, pr.y * sg, pr.z * sg], k * 3); bth[k] = birth; sd[k] = sg; }
+    };
+    T.add = (pt, birth) => { if (T.n >= TR_MAX - 1) { T.done = true; return; } T.put(T.n, pt, birth); T.n++; T.flush(); };
+    T.flush = () => { g.setDrawRange(0, T.n * 6); ['position', 'aPerp', 'aBirth', 'aSide'].forEach(a => g.attributes[a].needsUpdate = true); };
+    T.head = ts2 => { if (T.n >= 1 && !T.done) { T.put(T.n, P.copy(S).addScaledVector(V, ts2 - T.t0), ts2); T.flush(); } }; // la pointe suit l'avion en continu : aucune saccade
     for (const age of preAges) T.add(P.copy(S).addScaledVector(V, -age), ts - age); // traînée déjà formée
     T.add(P.copy(S), ts);
     return T;
@@ -420,7 +426,7 @@ export async function createScene(canvas) {
       }
     }
     if (!ok) { nextPlane = ts + 3; return; }
-    const pre = []; if (first) for (let a = 43; a > 0; a -= .5) pre.push(a);
+    const pre = []; if (first) for (let a = 43; a > 0; a -= .25) pre.push(a);
     trails.push(makeTrail(S, V, pre, ts));
   }
   let nextPlane = -1, planesInit = false;
@@ -432,10 +438,11 @@ export async function createScene(canvas) {
     for (let i = trails.length - 1; i >= 0; i--) {
       const T = trails[i];
       if (!T.done) {
-        if (ts - T.last > 4) T.last = ts - .5;
-        while (ts - T.last >= .5 && !T.done) { T.last += .5; P2.copy(T.S).addScaledVector(T.V, T.last - T.t0); T.add(P2, T.last);
+        if (ts - T.last > 4) T.last = ts - .25;
+        while (ts - T.last >= .25 && !T.done) { T.last += .25; P2.copy(T.S).addScaledVector(T.V, T.last - T.t0); T.add(P2, T.last);
           dd.copy(P2).sub(cam.position); const az = Math.atan2(dd.x, -dd.z); if (Math.abs(az - camYaw) > 1.9 || dd.length() > 160000) T.done = true; }
       }
+      T.head(ts);
       if (ts - T.last > 44) { scene.remove(T.mesh); T.g.dispose(); trails.splice(i, 1); }
     }
   }
@@ -495,10 +502,10 @@ export async function createScene(canvas) {
     camYaw = YAW * sstep(1.3, .7, cam.aspect); cam.rotation.y = -camYaw; // sur téléphone (portrait) : caméra tournée vers la droite pour voir la borne
     pitchDay = CREST_ELEV + Math.atan(.08 * TH); pitch = pitchDay + prog * (NIGHT_PITCH - pitchDay); // la crête reste à ~46 % de la hauteur d'écran
     const tp = sstep(1.2, .6, cam.aspect); // 0 = ordinateur, 1 = téléphone en portrait
-    const ps = .15 + .1 * tp, pq = 5.1 + 1.9 * tp, px = -2.3 + .6 * tp; // téléphone : poteau plus proche, plus grand
-    cam.position.x = -1.0 * tp; // téléphone : caméra décalée à gauche => poteau et coffret restent sur le gazon, sans être rognés
+    const ps = .15 + .1 * tp, pq = 5.1 + .3 * tp, px = -2.3 + .75 * tp; // téléphone : poteau plus proche, plus grand
+    cam.position.x = -1.75 * tp; // téléphone : caméra décalée à gauche => poteau et coffret restent sur le gazon, sans être rognés
     post.scale.setScalar(ps); post.position.set(px, H(px, -pq) - .05, -pq);
-    const k = ps / .15, cx = px - (.28 + .07 * tp) * k * (1 - tp) - .35 * tp, cz = -pq + .6 + 1.5 * tp; // coffret : téléphone = à gauche et bien plus près que le poteau (pas dans le même axe)
+    const k = ps / .15, cx = px - (.28 + .07 * tp) * k * (1 - tp) - .8 * tp, cz = -pq + .6 + .5 * tp; // coffret : téléphone = à gauche et bien plus près que le poteau (pas dans le même axe)
     cab.rotation.y = 1.46 - .52 * tp; // téléphone : pivoté de 30° vers la gauche
     cab.scale.setScalar(.195 * k); cab.position.set(cx, H(cx, cz) - .02, cz);
     trMat.uniforms.uPx.value = 2 * TR_R * TH / innerHeight; // mètres par pixel à la distance des traînées

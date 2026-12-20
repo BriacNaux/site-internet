@@ -229,7 +229,7 @@ export async function createScene(canvas) {
     oldPC(mm, isSign ? 'sign' : 'post'); o.material = mm; signMats.push(mm);
     if (KEYS[o.name]) signs.push({ mesh: o, key: KEYS[o.name], faceZ: KEYS[o.name] === 'projets' || KEYS[o.name] === 'collaborations' ? 1 : -1 });
   });
-  post.add(pg.scene); post.rotation.order = 'ZYX'; post.rotation.y = .157; post.rotation.z = .07; // tourné de 9° sur son axe (les panneaux tendent vers le fond) et penché de 4° vers la gauche
+  post.add(pg.scene); post.rotation.order = 'ZYX'; post.rotation.y = .419; post.rotation.z = .07; // tourné de 24° sur son axe (les panneaux tendent vers le fond) et penché de 4° vers la gauche
   // petit coffret électrique au pied du poteau (un peu à gauche), avec son chapeau de magicien qui frétille au vent
   const ag = await new GLTFLoader().loadAsync('./armoire.glb'); let hat = null; const hatQ = new THREE.Quaternion(), qTmp = new THREE.Quaternion(), eTmp = new THREE.Euler();
   ag.scene.traverse(o => {
@@ -339,9 +339,10 @@ export async function createScene(canvas) {
     camYaw = YAW * sstep(1.3, .7, cam.aspect); cam.rotation.y = -camYaw; // sur téléphone (portrait) : caméra tournée vers la droite pour voir la borne
     pitchDay = CREST_ELEV + Math.atan(.08 * TH); pitch = pitchDay + prog * (NIGHT_PITCH - pitchDay); // la crête reste à ~46 % de la hauteur d'écran
     const tp = sstep(1.2, .6, cam.aspect); // 0 = ordinateur, 1 = téléphone en portrait
-    const ps = .15 + .1 * tp, pq = 5.1 + 1.9 * tp, px = -2.3 + 1.2 * tp; // poteau hors de la route ; sur téléphone un peu plus loin mais plus grand
+    const ps = .15 + .1 * tp, pq = 5.1 + 1.9 * tp, px = -2.3 + .6 * tp; // téléphone : poteau plus proche, plus grand
+    cam.position.x = -1.0 * tp; // téléphone : caméra décalée à gauche => poteau et coffret restent sur le gazon, sans être rognés
     post.scale.setScalar(ps); post.position.set(px, H(px, -pq) - .05, -pq);
-    const k = ps / .15, cx = px - (.28 - .28 * tp) * k, cz = -pq + .6; // coffret légèrement en retrait de l'écran
+    const k = ps / .15, cx = px - (.28 + .07 * tp) * k * (1 - tp) - .35 * tp, cz = -pq + .6 + 1.5 * tp; // coffret : téléphone = à gauche et bien plus près que le poteau (pas dans le même axe)
     cab.scale.setScalar(.195 * k); cab.position.set(cx, H(cx, cz) - .02, cz);
     const tx2 = TH * cam.aspect;
     moons.forEach(sp => {

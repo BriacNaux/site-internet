@@ -375,12 +375,12 @@ export async function createScene(canvas) {
 
   // ---- avions très haut : on ne voit pas les avions, seulement leurs traînées blanches qui persistent longtemps.
   // Un avion apparaît hors de l'écran toutes les 20 s ; au démarrage, un premier avion est déjà dans le ciel visible, avec sa traînée déjà formée.
-  const TR_R = 2300, TR_H = 9500, TR_V = 310, TR_MAX = 600, trails = [];
+  const TR_R = 2300, TR_H = 9500, TR_V = 500, TR_MAX = 160, trails = [];
   const trMat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, uniforms: { uNow: { value: 0 }, uNight: { value: 0 } },
-    vertexShader: `attribute vec3 aPerp; attribute float aBirth; attribute float aSide; uniform float uNow; varying float vA; varying float vS;
-      void main(){ float age=max(uNow-aBirth,0.); float hd=smoothstep(0.,12.,age); vec3 p=position+aPerp*(.5+age*.026)*hd; vS=aSide; /* pointe très fine côté avion, s'élargit en vieillissant */
-        vA=hd*pow(1.-smoothstep(25.,195.,age),1.4)*.65; /* s'efface progressivement */ gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`,
+    transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, uniforms: { uNow: { value: 0 }, uNight: { value: 0 }, uPx: { value: 2 } },
+    vertexShader: `attribute vec3 aPerp; attribute float aBirth; attribute float aSide; uniform float uNow; uniform float uPx; varying float vA; varying float vS;
+      void main(){ float age=max(uNow-aBirth,0.); float hd=smoothstep(0.,5.,age); vec3 p=position+aPerp*(uPx*.85+age*.09); vS=aSide; /* largeur minimale ~1,7 px : jamais plus fin, sinon ça pixelise */ /* pointe très fine côté avion, s'élargit en vieillissant */
+        vA=(.12+.88*hd)*pow(1.-smoothstep(3.,42.,age),1.25)*.7; /* s'efface progressivement */ gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`,
     fragmentShader: `uniform float uNight; varying float vA; varying float vS;
       void main(){ vec3 c=mix(vec3(1.,.93,.97),vec3(.45,.5,.8),uNight); gl_FragColor=vec4(c,vA*(1.-.7*vS*vS)*(1.-.75*uNight)); }`
   });
@@ -420,7 +420,7 @@ export async function createScene(canvas) {
       }
     }
     if (!ok) { nextPlane = ts + 3; return; }
-    const pre = []; if (first) for (let a = 175; a > 0; a -= .8) pre.push(a);
+    const pre = []; if (first) for (let a = 43; a > 0; a -= .5) pre.push(a);
     trails.push(makeTrail(S, V, pre, ts));
   }
   let nextPlane = -1, planesInit = false;
@@ -436,7 +436,7 @@ export async function createScene(canvas) {
         while (ts - T.last >= .5 && !T.done) { T.last += .5; P2.copy(T.S).addScaledVector(T.V, T.last - T.t0); T.add(P2, T.last);
           dd.copy(P2).sub(cam.position); const az = Math.atan2(dd.x, -dd.z); if (Math.abs(az - camYaw) > 1.9 || dd.length() > 160000) T.done = true; }
       }
-      if (ts - T.last > 195) { scene.remove(T.mesh); T.g.dispose(); trails.splice(i, 1); }
+      if (ts - T.last > 44) { scene.remove(T.mesh); T.g.dispose(); trails.splice(i, 1); }
     }
   }
 
@@ -501,6 +501,7 @@ export async function createScene(canvas) {
     const k = ps / .15, cx = px - (.28 + .07 * tp) * k * (1 - tp) - .35 * tp, cz = -pq + .6 + 1.5 * tp; // coffret : téléphone = à gauche et bien plus près que le poteau (pas dans le même axe)
     cab.rotation.y = 1.46 - .52 * tp; // téléphone : pivoté de 30° vers la gauche
     cab.scale.setScalar(.195 * k); cab.position.set(cx, H(cx, cz) - .02, cz);
+    trMat.uniforms.uPx.value = 2 * TR_R * TH / innerHeight; // mètres par pixel à la distance des traînées
     const tx2 = TH * cam.aspect;
     moons.forEach(sp => {
       const { nx, ny } = sp.userData, k = nx * tx2, el = pitchDay + Math.atan(ny * TH); let az = Math.atan(k);

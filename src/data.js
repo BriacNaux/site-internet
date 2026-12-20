@@ -29,13 +29,13 @@ films: { label: 'Films', items: [
  { id: 'waldganger', title: 'Waldgänger Forever', meta: '35" · 2025', img: 'DP', p: [
   'Ruben Meyer se prend un arbre en voiture. Contraint de s\'aventurer dans la forêt, il va faire la rencontre de Hubert Schaeffer, vieux loup solitaire tourmenté par l\'éternité.',
   'Moyen-métrage hybride, <i>Waldgänger Forever</i> invite à observer et à s\'interroger sur l\'espace forestier et ceux qui y vivent.',
-  '<em>Réalisation et montage :</em> Briac Naux<br><em>Première caméra :</em> Matthéo Van Pruyssen<br><em>Seconde caméra :</em> Louna Tournier--Petitcolas<br><em>Son :</em> Esteban Capron<br><em>Assistant·es réalisateur :</em> Noa Jacquin, Marius Guandalini<br><em>Régie :</em> Amandine Bras',
+  '<b>Réalisation et montage :</b> Briac Naux<br><b>Première caméra :</b> Matthéo Van Pruyssen<br><b>Seconde caméra :</b> Louna Tournier--Petitcolas<br><b>Son :</b> Esteban Capron<br><b>Assistant·es réalisateur·ices :</b> Noa Jacquin, Marius Guandalini<br><b>Régie :</b> Amandine Bras',
   'Avec le <b>soutien</b> de la HEAR et de la région Grand Est. En <b>collaboration</b> avec le lycée agricole de Roanne-Noirétable.',
   'Lauréat du prix des étudiants en art au festival <b>SiCinéma</b>.'] },
  { id: 'hockenheimring', title: 'Hockenheimring Forever', meta: '21" · 2021', img: 'HRF', p: [
   'Ce film est une enquête sur le sport automobile junior en Allemagne, le circuit d\'Hockenheimring et la mort tragique de Jim Clark, grand pilote de F1 dans les années 1960.',
   'Explorant notre rapport cathartique à la mort, ce film tente de faire le portrait d\'une pratique qui se retrouve seule face au monde, comme un magicien dépressif et alcoolique sans clients dans une ruralité motorisée.',
-  '<em>Réalisation et montage :</em> Briac Naux<br><em>Caméra et prise de son :</em> Arthur Gauthier'] },
+  '<b>Réalisation et montage :</b> Briac Naux<br><b>Caméra et prise de son :</b> Arthur Gauthier'] },
  { id: 'quasar', title: 'Quasar à besoins d\'aide', meta: '14" · 2021', img: 'QABA', p: [
   'Quasar est employé au cadastre intergalactique pour la République Intergalactique Française (RIF). Après un retrait de permis causé par un excès de vitesse sur l\'hyper-tronçon entre Uras et Caen III, il doit faire appel à Dante, une vieille amie, pour aller au travail.',
   'Ce film en animation 3D explore le concept d\'artefact et la valeur spirituelle que l\'on peut conférer à des objets du quotidien.'] }
@@ -51,7 +51,7 @@ collaborations: { label: 'Collaborations', items: [
   links: [['Page du film', 'https://www.kidam.net/films/ruephilippeferrieres/']] }
 ]},
 apropos: { label: 'À propos', items: [
- { id: 'apropos', title: 'À propos', meta: '', p: [
+ { id: 'apropos', title: 'À propos', meta: '', ascii: true, p: [
   'Tous les films peuvent être demandés par mail : <a href="mailto:briac.naux@hotmail.fr">briac.naux@hotmail.fr</a>',
   '<b>Expositions collectives</b><br>2026 / Tout doit disparaître - Le Parti, Grenade<br>2025 / R.A.S : Retour aux sources - CRAC Alsace, Altkirch<br>2024 / La bourse aux rêves - Le DOC, Paris<br>2023 / Intermedia winter semester exhibition - AFAD, Bratislava<br>2023 / Toute sortie est définitive - Espace Gantner, Bourrogne<br>2022 / Je ne reviens jamais sur mes pas - La Chaufferie, Strasbourg<br>2021 / Je file, bon courage, à bientôt - Syndicat potentiel, Strasbourg',
   '<b>CV</b><br>2025 - aujourd\'hui / Technicien d\'inventaire forestier, IGN, DT Sud-Ouest<br>2023 - 2025 / DNSEP - Haute École des Arts du Rhin, Strasbourg<br>2023 - 2025 / BTS Gestion forestière - Institut Agro, Dijon<br>2020 - 2023 / DNA - Haute École des Arts du Rhin, Strasbourg'] }

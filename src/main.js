@@ -18,6 +18,9 @@ const IMG = (() => {
   for (const k in m) m[k] = m[k].sort((a, b) => a[0] - b[0]).map(x => x[1]);
   return m;
 })();
+const WIZ = (Object.values(import.meta.glob('./wizard.txt', { eager: true, query: '?raw', import: 'default' }))[0] || '').replace(/\s+$/, '').replace(/^\n+/, ''); // ASCII art de la page À propos (src/wizard.txt)
+function fitWiz() { const z = $('.wiz'); if (!z) return; z.style.fontSize = '12px'; const av = z.parentElement.clientWidth - 32; if (z.scrollWidth > av && av > 0) z.style.fontSize = Math.max(3, 12 * av / z.scrollWidth) + 'px'; }
+addEventListener('resize', fitWiz);
 let car = null; // carrousel en cours : { list, k, title }
 
 /* ---------- fenêtres Netscape ---------- */
@@ -28,17 +31,20 @@ function buildShell(c) {
   cat = c; const items = DATA[c].items;
   win.innerHTML = `<div class="tb"><span class="nlogo">N</span><b id="ttl"></b><span class="wb"><i>_</i><i>▢</i><i id="x">✕</i></span></div>
   <div class="menubar">File&nbsp;&nbsp;Edit&nbsp;&nbsp;View&nbsp;&nbsp;Go&nbsp;&nbsp;Bookmarks&nbsp;&nbsp;Help</div>
-  <div class="tools"><button id="bk">◀ Back</button><button id="fw">Forward ▶</button><button id="rl">⟳ Reload</button><button id="hm">⌂ Home</button></div>
+  <div class="tools"><button id="bk"><i class="tri l"></i> Back</button><button id="fw">Forward <i class="tri r"></i></button><button id="rl">⟳ Reload</button><button id="hm">⌂ Home</button></div>
   <div class="loc"><label>Location:</label><input id="url" readonly></div>
-  ${items.length > 1 ? `<div class="wheelbox"><button class="wa wl" aria-label="Précédent">◀</button><div class="wheelc"><div class="wheel">${items.map(it => `<div data-id="${it.id}">${esc(it.title)}</div>`).join('')}</div><div class="wsel"></div></div><button class="wa wr" aria-label="Suivant">▶</button></div>` : ''}
+  ${items.length > 1 ? `<div class="wheelbox"><button class="wa wl" aria-label="Précédent"><i class="tri l"></i></button><div class="wheelc"><div class="wheel">${[0, 1, 2].map(() => items.map(it => `<div data-id="${it.id}">${esc(it.title)}</div>`).join('')).join('')}</div><div class="wsel"></div></div><button class="wa wr" aria-label="Suivant"><i class="tri r"></i></button></div>` : ''}
   <div id="content"></div><div class="status">Document: Done</div>`;
   list.innerHTML = `<div class="tb"><span class="nlogo">N</span><b>${DATA[c].label}</b></div><div class="lst">${items.map(it => `<a href="#${c}/${it.id}" data-id="${it.id}">/ ${esc(it.title)}</a>`).join('')}</div>`;
   win.style.cssText = ''; list.style.cssText = ''; // remet les fenêtres à leur place d'origine
   list.style.display = items.length > 1 ? '' : 'none';
   $('#x').onclick = $('#hm').onclick = close; $('#bk').onclick = () => history.back(); $('#fw').onclick = () => history.forward(); $('#rl').onclick = () => show(cat, parse()?.i);
-  const wheel = $('.wheel'); if (wheel) {
-    const W = () => wheel.firstElementChild?.offsetWidth || 1; let t;
-    wheel.onscroll = () => { clearTimeout(t); t = setTimeout(() => { const it = items[Math.max(0, Math.min(items.length - 1, Math.round(wheel.scrollLeft / W())))]; if (it && it.id !== parse()?.i) location.hash = `${c}/${it.id}`; }, 120); };
+  const wheel = $('.wheel'); if (wheel) { // roue infinie : trois copies de la liste, on saute discrètement d'une copie à l'autre
+    const n = items.length, W = () => wheel.firstElementChild?.offsetWidth || 1; let t;
+    wheel.onscroll = () => { clearTimeout(t); t = setTimeout(() => {
+      const w = W(), i = Math.round(wheel.scrollLeft / w), it = items[((i % n) + n) % n];
+      if (i < n || i >= 2 * n) { wheel.style.scrollSnapType = 'none'; wheel.scrollLeft += (i < n ? n : -n) * w; requestAnimationFrame(() => { wheel.style.scrollSnapType = ''; }); }
+      if (it && it.id !== parse()?.i) location.hash = `${c}/${it.id}`; }, 120); };
     $('.wl').onclick = () => wheel.scrollBy({ left: -W(), behavior: 'smooth' }); $('.wr').onclick = () => wheel.scrollBy({ left: W(), behavior: 'smooth' });
   }
 }
@@ -48,18 +54,21 @@ function show(c, id) {
   $('#ttl').textContent = `Netscape: ${it.title}`;
   $('#url').value = `briac-naux.fr/${c}/${it.id}`;
   const imgs = IMG[(it.img || '').toUpperCase()] || []; car = imgs.length ? { list: imgs, k: 0, title: it.title } : null;
-  $('#content').innerHTML = `<h1>${it.title}</h1>${it.meta ? `<h4>${it.meta}</h4>` : ''}${car ? `<div class="car"><div class="cbar"><span>Images</span><span class="cn"></span></div><div class="cbody"><button class="cb cp" aria-label="Précédent">◀</button><img class="cimg" alt="${esc(it.title)}"><button class="cb cnx" aria-label="Suivant">▶</button></div><div class="cst">Cliquez sur l'image pour l'agrandir</div></div>` : ''}${it.p.map(p => `<p>${p}</p>`).join('')}${(it.links || []).map(([l, u]) => `<p><a href="${u}" target="_blank" rel="noopener">-&gt; ${l}</a></p>`).join('')}`;
+  $('#content').innerHTML = `<h1>${it.title}${it.meta ? ` <span class="dt">${it.meta}</span>` : ''}</h1>${car ? `<div class="car"><div class="cbar"><span>Images</span><span class="cn"></span></div><div class="cbody"><img class="cimg" alt="${esc(it.title)}"><button class="cb cp" aria-label="Précédent"><i class="tri l"></i><span class="tx">Précédent</span></button><button class="cb cnx" aria-label="Suivant"><span class="tx">Suivant</span><i class="tri r"></i></button></div><div class="cst">Cliquez sur l'image pour l'agrandir</div></div>` : ''}${it.p.map(p => `<p>${p}</p>`).join('')}${it.ascii && WIZ ? `<pre class="wiz">${esc(WIZ)}</pre>` : ''}${(it.links || []).map(([l, u]) => `<p><a href="${u}" target="_blank" rel="noopener">-&gt; ${l}</a></p>`).join('')}`;
   $('#content').scrollTop = 0; if (car) setCar(0);
   document.querySelectorAll('.lst a').forEach(a => a.classList.toggle('on', a.dataset.id === it.id));
-  const w = $('.wheel'); if (w) { const ww = w.firstElementChild?.offsetWidth || 1; if (Math.round(w.scrollLeft / ww) !== k) w.scrollTo({ left: k * ww, behavior: 'smooth' }); }
   document.title = `${it.title} — Briac Naux`; body.classList.add('win-open');
+  const w = $('.wheel'); if (w) { const ww = w.firstElementChild?.offsetWidth || 1, n = items.length;
+    if (!w.dataset.init) { w.dataset.init = 1; w.style.scrollSnapType = 'none'; w.scrollLeft = (n + k) * ww; requestAnimationFrame(() => { w.style.scrollSnapType = ''; }); }
+    else if ((Math.round(w.scrollLeft / ww) % n + n) % n !== k) w.scrollTo({ left: (n + k) * ww, behavior: 'smooth' }); }
+  fitWiz();
 }
 addEventListener('hashchange', () => { const r = parse(); if (r && mode === 'night') show(r.c, r.i); });
 document.addEventListener('click', e => { const a = e.target.closest('.lst a'); if (a) { e.preventDefault(); location.hash = `${cat}/${a.dataset.id}`; } });
 
 /* ---------- carrousel (petit, dans la page) et visionneuse plein écran ---------- */
 const fs = document.createElement('div'); fs.id = 'fs';
-fs.innerHTML = `<div class="fsw"><div class="tb"><span class="nlogo">N</span><b id="fst"></b><span class="wb"><i id="fsx">✕</i></span></div><div class="fsb"><button class="cb" id="fsp" aria-label="Précédent">◀</button><img id="fsi" alt=""><button class="cb" id="fsn" aria-label="Suivant">▶</button></div><div class="status" id="fsc"></div></div>`;
+fs.innerHTML = `<div class="fsw"><div class="tb"><span class="nlogo">N</span><b id="fst"></b><span class="wb"><i id="fsx">✕</i></span></div><div class="fsb"><img id="fsi" alt=""><button class="cb" id="fsp" aria-label="Précédent"><i class="tri l"></i><span class="tx">Précédent</span></button><button class="cb" id="fsn" aria-label="Suivant"><span class="tx">Suivant</span><i class="tri r"></i></button></div><div class="status" id="fsc"></div></div>`;
 body.appendChild(fs);
 function setCar(k) {
   if (!car) return; const n = car.list.length; car.k = (k + n) % n;
@@ -70,6 +79,7 @@ function setCar(k) {
 const openFs = () => { if (!car) return; $('#fst').textContent = `Netscape: ${car.title}`; body.classList.add('fs-open'); setCar(car.k); };
 const closeFs = () => body.classList.remove('fs-open');
 document.addEventListener('click', e => {
+  const hb = e.target.closest('.cb, .wa'); if (hb) { hb.classList.add('hit'); setTimeout(() => hb.classList.remove('hit'), 160); } // bleu Netscape très bref
   if (e.target.closest('.cp')) setCar(car.k - 1); else if (e.target.closest('.cnx')) setCar(car.k + 1); else if (e.target.closest('.cimg')) openFs();
   else if (e.target.closest('#fsp')) setCar(car.k - 1); else if (e.target.closest('#fsn')) setCar(car.k + 1); else if (e.target.closest('#fsx') || e.target === fs) closeFs();
 });

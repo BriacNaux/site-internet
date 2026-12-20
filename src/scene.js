@@ -289,8 +289,8 @@ export async function createScene(canvas) {
   const folded = [1, -1].map(z => { const w = new THREE.Mesh(wingGeo, wingM); w.scale.set(1.5, .75, .3); w.position.set(.06, .0, z * .2); w.rotation.z = .12; bodyG.add(w); return w; });
   const legM = mkP(0x3a2a20, 'robinL'), legs = [1, -1].map(z => { const l = new THREE.Mesh(new THREE.CylinderGeometry(.013, .013, .24, 5), legM); l.geometry.translate(0, .12, 0); l.position.set(-.02, 0, z * .08); rob.add(l); return l; });
   const fw = [1, -1].map(z => { const g2 = new THREE.Group(), m2 = new THREE.Mesh(new THREE.SphereGeometry(.2, 10, 6), wingM); m2.scale.set(1.2, .12, 2.1); m2.position.z = z * .42; g2.add(m2); g2.position.set(.02, .1, z * .1); g2.visible = false; bodyG.add(g2); return g2; });
-  let rst = 'perch', yaw = .5, yawT = .5, hoff = 0, hFrom = 0, hTo = 0, hT0 = 0, hDur = .2, hRoll = 0, rollT = 0, hNext = 1.5, bNext = 3, b0 = -9, fNext = 4, f0 = -9, hopNext = 8, hop0 = -9, tFly = 0, tGone = 0, tBack = 0;
-  const rr = (a, b) => a + Math.random() * (b - a), LOOK = [-.25, .1, .6, 1.5, 1.9, 2.2];
+  let rst = 'perch', yaw = 2.4, yawT = 2.4, hoff = 0, hFrom = 0, hTo = 0, hT0 = 0, hDur = .2, hRoll = 0, rollT = 0, hNext = 1.5, bNext = 3, b0 = -9, fNext = 4, f0 = -9, hopNext = 8, hop0 = -9, tFly = 0, tGone = 0, tBack = 0;
+  const rr = (a, b) => a + Math.random() * (b - a), LOOK = [-2.1, -1.8, -1.2, -.6, 0, 0, .35, -.4]; // directions du regard relatives au corps (qui fait face à la droite de l'écran)
   const rv = new THREE.Vector3();
   function robinHit(cx, cy) {
     if (rst !== 'perch' || night > .02) return false; rob.getWorldPosition(rv); rv.y += .0; rv.project(cam); if (rv.z > 1) return false;
@@ -313,7 +313,7 @@ export async function createScene(canvas) {
       if (ts > fNext) { f0 = ts; fNext = ts + rr(2.5, 8); }
       const fk = ts - f0; tailG.rotation.z = fk < .9 ? Math.max(0, Math.sin(fk * 17)) * Math.exp(-fk * 3.2) * .55 : 0;
       tailG.rotation.z += Math.sin(ts * 1.7) * .02;
-      if (ts > hopNext) { hop0 = ts; hopNext = ts + rr(9, 22); yawT = Math.min(.95, Math.max(.1, yawT + rr(-.4, .4))); }
+      if (ts > hopNext) { hop0 = ts; hopNext = ts + rr(9, 22); yawT = Math.min(2.8, Math.max(2.0, yawT + rr(-.35, .35))); }
       const hk = (ts - hop0) / .26; rob.position.y = perch.y + (hk >= 0 && hk < 1 ? .4 * 4 * hk * (1 - hk) : 0);
       bodyG.scale.y = 1 + .018 * Math.sin(ts * 3.3); pitchG.rotation.z = 0;
       folded.forEach(w => w.rotation.z = .12 + (hk >= 0 && hk < 1 ? .35 * Math.sin(hk * 3.14) : 0));
@@ -337,7 +337,7 @@ export async function createScene(canvas) {
       rob.position.set(perch.x + 70 * (1 - e), perch.y + 16 * (1 - e) ** 1.5, perch.z - 3 * (1 - e));
       pitchG.rotation.z = -.2 * (1 - k) + .25 * Math.sin(k * 3.14) * (k > .8 ? 1 : 0); legs.forEach(l => l.scale.y = k > .75 ? Math.min(1, .25 + (k - .75) * 3) : .25);
       tailG.rotation.z = .3 * Math.sin(k * 3.14);
-      if (k >= 1) { rst = 'perch'; yawT = .5; fw.forEach(g2 => g2.visible = false); folded.forEach(w => w.visible = true); legs.forEach(l => l.scale.y = 1); rob.position.copy(perch); pitchG.rotation.z = 0; hNext = ts + 1; }
+      if (k >= 1) { rst = 'perch'; yawT = 2.4; fw.forEach(g2 => g2.visible = false); folded.forEach(w => w.visible = true); legs.forEach(l => l.scale.y = 1); rob.position.copy(perch); pitchG.rotation.z = 0; hNext = ts + 1; }
     }
   }
   let hoverKey = null, flashKey = null, flashT0 = 0, gustT0 = -1e9;

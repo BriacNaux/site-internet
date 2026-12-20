@@ -70,17 +70,17 @@ document.addEventListener('click', e => { const a = e.target.closest('.lst a'); 
 const fs = document.createElement('div'); fs.id = 'fs';
 fs.innerHTML = `<div class="fsw"><div class="tb"><span class="nlogo">N</span><b id="fst"></b><span class="wb"><i id="fsx">✕</i></span></div><div class="fsb"><img id="fsi" alt=""><button class="cb" id="fsp" aria-label="Précédent"><i class="tri l"></i><span class="tx">Précédent</span></button><button class="cb" id="fsn" aria-label="Suivant"><span class="tx">Suivant</span><i class="tri r"></i></button></div><div class="status" id="fsc"></div></div>`;
 body.appendChild(fs);
-const DIM = {}; // format des photos : le cadre s'adapte à la photo la plus haute de la série (sur téléphone)
+const DIM = {}; // format des photos : sur téléphone le cadre prend la forme de la photo affichée
 function fitCar() {
   const list = car?.list; if (!list) return;
   Promise.all(list.map(u => DIM[u] || (DIM[u] = new Promise(r => { const i = new Image(); i.onload = () => r(i.naturalWidth / i.naturalHeight); i.onerror = () => r(1.5); i.src = u; })))).then(rs => {
-    const im = $('.cimg'); if (im && car?.list === list) im.style.aspectRatio = Math.min(...rs).toFixed(4);
+    const im = $('.cimg'); if (im && car?.list === list) im.style.aspectRatio = rs[car.k].toFixed(4);
   });
 }
 function setCar(k) {
   if (!car) return; const n = car.list.length; car.k = (k + n) % n;
   const im = $('.cimg'); if (im) { im.src = car.list[car.k]; $('.cn').textContent = `${car.k + 1} / ${n}`; }
-  new Image().src = car.list[(car.k + 1) % n];
+  new Image().src = car.list[(car.k + 1) % n]; fitCar();
   const cs = $('.cst'); if (cs) cs.textContent = `${car.k + 1} / ${n} - Cliquez sur l'image pour l'agrandir`;
   if (body.classList.contains('fs-open')) { $('#fsi').src = car.list[car.k]; $('#fsc').textContent = `Image ${car.k + 1} / ${n}`; }
 }

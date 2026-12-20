@@ -431,6 +431,7 @@ export async function createScene(canvas) {
     cam.position.x = -1.0 * tp; // téléphone : caméra décalée à gauche => poteau et coffret restent sur le gazon, sans être rognés
     post.scale.setScalar(ps); post.position.set(px, H(px, -pq) - .05, -pq);
     const k = ps / .15, cx = px - (.28 + .07 * tp) * k * (1 - tp) - .35 * tp, cz = -pq + .6 + 1.5 * tp; // coffret : téléphone = à gauche et bien plus près que le poteau (pas dans le même axe)
+    cab.rotation.y = 1.46 - .52 * tp; // téléphone : pivoté de 30° vers la gauche
     cab.scale.setScalar(.195 * k); cab.position.set(cx, H(cx, cz) - .02, cz);
     const tx2 = TH * cam.aspect;
     moons.forEach(sp => {

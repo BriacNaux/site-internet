@@ -6,7 +6,7 @@ export const DATA = {
 projets: { label: 'Projets', items: [
  { id: 'millionieme', title: 'À l\'échelle du millionième', meta: '2026', img: 'MIL', p: [
   'Cette installation a servi de support de conférence lors de l\'exposition « Tout doit disparaître » au Parti, à Grenade, en novembre 2026. Jules Calage, enseignant-chercheur à l\'EHESS, y intervenait sur le productivisme dans les espaces ruraux.',
-  'L\'installation est composée de plusieurs cartes qui permettent de saisir les enjeux d\'exploitation des environs de Grenade. On peut également visionner des vlogs qui font arpenter des entrepôts logistiques ou encore des zones commerciales.'] },
+  'L\'installation est composée de plusieurs cartes qui permettent de saisir les enjeux d\'exploitation des environs de Grenade. On peut également visionner des vlogs d\'un mystérieux youtubeur sillonnant les entrepôts logistiques et les zones commerciales du Nord-Toulouse.'] },
  { id: 'vaporwave-rock', title: 'Vaporwave rock', meta: '2026', img: 'VAP', p: [
   'Dans le centre commercial, un faux rocher diffuse des publicités et, quelquefois, la présentatrice météo raconte les mouvements de l\'atmosphère.'] },
  { id: 'wxp', title: 'It reminds me of Windows XP background', meta: '2025 - en cours', img: 'WXP', p: [] },

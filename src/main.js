@@ -55,7 +55,7 @@ function show(c, id) {
   $('#url').value = `briac-naux.fr/${c}/${it.id}`;
   const imgs = IMG[(it.img || '').toUpperCase()] || []; car = imgs.length ? { list: imgs, k: 0, title: it.title } : null;
   $('#content').innerHTML = `<h1>${it.title}${it.meta ? ` <span class="dt">${it.meta}</span>` : ''}</h1>${car ? `<div class="car"><div class="cbar"><span>Images</span><span class="cn"></span></div><div class="cbody"><img class="cimg" alt="${esc(it.title)}"><button class="cb cp" aria-label="Précédent"><i class="tri l"></i><span class="tx">Précédent</span></button><button class="cb cnx" aria-label="Suivant"><span class="tx">Suivant</span><i class="tri r"></i></button></div><div class="cst">Cliquez sur l'image pour l'agrandir</div></div>` : ''}${it.p.map(p => `<p>${p}</p>`).join('')}${it.ascii && WIZ ? `<pre class="wiz">${esc(WIZ)}</pre>` : ''}${(it.links || []).map(([l, u]) => `<p><a href="${u}" target="_blank" rel="noopener">-&gt; ${l}</a></p>`).join('')}`;
-  $('#content').scrollTop = 0; if (car) setCar(0);
+  $('#content').scrollTop = 0; if (car) { setCar(0); fitCar(); }
   document.querySelectorAll('.lst a').forEach(a => a.classList.toggle('on', a.dataset.id === it.id));
   document.title = `${it.title} — Briac Naux`; body.classList.add('win-open');
   const w = $('.wheel'); if (w) { const ww = w.firstElementChild?.offsetWidth || 1, n = items.length;
@@ -70,10 +70,18 @@ document.addEventListener('click', e => { const a = e.target.closest('.lst a'); 
 const fs = document.createElement('div'); fs.id = 'fs';
 fs.innerHTML = `<div class="fsw"><div class="tb"><span class="nlogo">N</span><b id="fst"></b><span class="wb"><i id="fsx">✕</i></span></div><div class="fsb"><img id="fsi" alt=""><button class="cb" id="fsp" aria-label="Précédent"><i class="tri l"></i><span class="tx">Précédent</span></button><button class="cb" id="fsn" aria-label="Suivant"><span class="tx">Suivant</span><i class="tri r"></i></button></div><div class="status" id="fsc"></div></div>`;
 body.appendChild(fs);
+const DIM = {}; // format des photos : le cadre s'adapte à la photo la plus haute de la série (sur téléphone)
+function fitCar() {
+  const list = car?.list; if (!list) return;
+  Promise.all(list.map(u => DIM[u] || (DIM[u] = new Promise(r => { const i = new Image(); i.onload = () => r(i.naturalWidth / i.naturalHeight); i.onerror = () => r(1.5); i.src = u; })))).then(rs => {
+    const im = $('.cimg'); if (im && car?.list === list) im.style.aspectRatio = Math.min(...rs).toFixed(4);
+  });
+}
 function setCar(k) {
   if (!car) return; const n = car.list.length; car.k = (k + n) % n;
   const im = $('.cimg'); if (im) { im.src = car.list[car.k]; $('.cn').textContent = `${car.k + 1} / ${n}`; }
   new Image().src = car.list[(car.k + 1) % n];
+  const cs = $('.cst'); if (cs) cs.textContent = `${car.k + 1} / ${n} - Cliquez sur l'image pour l'agrandir`;
   if (body.classList.contains('fs-open')) { $('#fsi').src = car.list[car.k]; $('#fsc').textContent = `Image ${car.k + 1} / ${n}`; }
 }
 const openFs = () => { if (!car) return; $('#fst').textContent = `Netscape: ${car.title}`; body.classList.add('fs-open'); setCar(car.k); };

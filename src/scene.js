@@ -373,6 +373,62 @@ export async function createScene(canvas) {
   });
   document.documentElement.addEventListener('mouseleave', () => { hoverKey = null; document.body.style.cursor = ''; });
 
+  // ---- avions très haut : on ne voit pas les avions, seulement leurs traînées blanches qui persistent longtemps.
+  // Un avion apparaît hors de l'écran toutes les 20 s ; au démarrage, un premier avion est déjà dans le ciel visible, avec sa traînée déjà formée.
+  const TR_R = 2300, TR_H = 9500, TR_V = 250, TR_MAX = 420, trails = [];
+  const trMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, uniforms: { uNow: { value: 0 }, uNight: { value: 0 } },
+    vertexShader: `attribute vec3 aPerp; attribute float aBirth; attribute float aSide; uniform float uNow; varying float vA; varying float vS;
+      void main(){ float age=max(uNow-aBirth,0.); vec3 p=position+aPerp*(2.6+age*.06); vS=aSide;
+        vA=smoothstep(0.,5.,age)*(1.-smoothstep(70.,190.,age))*.6; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`,
+    fragmentShader: `uniform float uNight; varying float vA; varying float vS;
+      void main(){ vec3 c=mix(vec3(1.,.93,.97),vec3(.45,.5,.8),uNight); gl_FragColor=vec4(c,vA*(1.-.7*vS*vS)*(1.-.75*uNight)); }`
+  });
+  function makeTrail(S, V, preAges, ts) {
+    const pos = new Float32Array(TR_MAX * 6), per = new Float32Array(TR_MAX * 6), bth = new Float32Array(TR_MAX * 2), sd = new Float32Array(TR_MAX * 2), idx = [];
+    for (let i = 0; i < TR_MAX - 1; i++) { const a = 2 * i; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aPerp', new THREE.BufferAttribute(per, 3)); g.setAttribute('aBirth', new THREE.BufferAttribute(bth, 1)); g.setAttribute('aSide', new THREE.BufferAttribute(sd, 1)); g.setIndex(idx);
+    g.setDrawRange(0, 0); const mesh = new THREE.Mesh(g, trMat); mesh.frustumCulled = false; scene.add(mesh);
+    const T = { mesh, g, S, V, t0: ts, n: 0, last: ts, done: false }, c3 = new THREE.Vector3(), d = new THREE.Vector3(), vp = new THREE.Vector3(), pr = new THREE.Vector3(), P = new THREE.Vector3();
+    T.add = (pt, birth) => {
+      if (T.n >= TR_MAX) { T.done = true; return; }
+      d.copy(pt).sub(cam.position).normalize(); c3.copy(cam.position).addScaledVector(d, TR_R);
+      vp.copy(V).addScaledVector(d, -V.dot(d)).normalize(); pr.crossVectors(d, vp).normalize();
+      for (let s2 = 0; s2 < 2; s2++) { const k = (T.n * 2 + s2), sg = s2 ? 1 : -1; pos.set([c3.x, c3.y, c3.z], k * 3); per.set([pr.x * sg, pr.y * sg, pr.z * sg], k * 3); bth[k] = birth; sd[k] = sg; }
+      T.n++; g.setDrawRange(0, Math.max(0, T.n - 1) * 6);
+      ['position', 'aPerp', 'aBirth', 'aSide'].forEach(a => g.attributes[a].needsUpdate = true);
+    };
+    for (const age of preAges) T.add(P.copy(S).addScaledVector(V, -age), ts - age); // traînée déjà formée
+    T.add(P.copy(S), ts);
+    return T;
+  }
+  const skyPt = (az, el) => { const d = dir(az, el, 1), k = (TR_H - CAM_Y) / d.y; return d.multiplyScalar(k).add(cam.position); }; // point à l'altitude des avions dans cette direction du ciel
+  function spawnPlane(ts, first) {
+    const hf = Math.atan(TH * cam.aspect), elMax = pitchDay + Math.atan(TH) * .85; let S, E, tries = 0;
+    do {
+      const az = first ? camYaw + rnd(1.8 * hf, -.9 * hf) : camYaw + (Math.random() < .5 ? -1 : 1) * (hf + .15), el = rnd(elMax - .12, .12);
+      S = skyPt(az, el); E = skyPt(camYaw + rnd(2.4, -1.2) + (first ? 0 : (az > camYaw ? -.6 : .6)), rnd(.6, .1));
+    } while (S.distanceTo(E) < 20000 && ++tries < 20);
+    const V = E.sub(S).normalize().multiplyScalar(TR_V), pre = []; if (first) for (let a = 110; a > 0; a -= .8) pre.push(a);
+    trails.push(makeTrail(S, V, pre, ts));
+  }
+  let nextPlane = -1, planesInit = false;
+  const P2 = new THREE.Vector3(), dd = new THREE.Vector3();
+  function updTrails(ts) {
+    trMat.uniforms.uNow.value = ts; trMat.uniforms.uNight.value = night;
+    if (!planesInit) { planesInit = true; spawnPlane(ts, true); nextPlane = ts + 20; }
+    else if (ts > nextPlane) { spawnPlane(ts, false); nextPlane = ts + 20; }
+    for (let i = trails.length - 1; i >= 0; i--) {
+      const T = trails[i];
+      if (!T.done) {
+        if (ts - T.last > 4) T.last = ts - .5;
+        while (ts - T.last >= .5 && !T.done) { T.last += .5; P2.copy(T.S).addScaledVector(T.V, T.last - T.t0); T.add(P2, T.last);
+          dd.copy(P2).sub(cam.position); const az = Math.atan2(dd.x, -dd.z); if (Math.abs(az - camYaw) > 1.9) T.done = true; }
+      }
+      if (ts - T.last > 195) { scene.remove(T.mesh); T.g.dispose(); trails.splice(i, 1); }
+    }
+  }
+
   // ---- oiseaux : passent au loin, seuls / à deux / à trois, dans toutes les directions, un groupe toutes les 3 à 7 s
   const bf = [1, 0, -1].map(a => {
     const c = document.createElement('canvas'); c.width = 64; c.height = 32; const b = c.getContext('2d'); b.strokeStyle = '#15121c'; b.fillStyle = '#15121c'; b.lineCap = 'round'; b.lineWidth = 3;
@@ -401,6 +457,7 @@ export async function createScene(canvas) {
       hat.quaternion.copy(hatQ).multiply(qTmp.setFromEuler(eTmp.set(Math.sin(ts * 1.3) * .012 + g * Math.sin(ts * 22) * .05 + ge * Math.sin(gt * .027) * .11, 0, Math.sin(ts * 1.1 + 1) * .015 + g * Math.sin(ts * 17 + 2) * .06 + ge * Math.sin(gt * .021 + 1) * .13)));
     }
     updRobin(t / 1000, dt);
+    updTrails(t / 1000);
     const fade = 1 - sstep(.45, .8, night); post.visible = cab.visible = night < .85; signMats.forEach(m => { m.transparent = fade < 1; m.opacity = fade; });
     signs.forEach(sg => { // liseret jaune au survol ; clignote rouge / jaune au clic
       const fl = flashKey === sg.key && t - flashT0 < 1000; // clignotement : 1 seconde

@@ -375,12 +375,12 @@ export async function createScene(canvas) {
 
   // ---- avions très haut : on ne voit pas les avions, seulement leurs traînées blanches qui persistent longtemps.
   // Un avion apparaît hors de l'écran toutes les 20 s ; au démarrage, un premier avion est déjà dans le ciel visible, avec sa traînée déjà formée.
-  const TR_R = 2300, TR_H = 9500, TR_V = 250, TR_MAX = 420, trails = [];
+  const TR_R = 2300, TR_H = 9500, TR_V = 310, TR_MAX = 600, trails = [];
   const trMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, uniforms: { uNow: { value: 0 }, uNight: { value: 0 } },
     vertexShader: `attribute vec3 aPerp; attribute float aBirth; attribute float aSide; uniform float uNow; varying float vA; varying float vS;
-      void main(){ float age=max(uNow-aBirth,0.); vec3 p=position+aPerp*(2.6+age*.06); vS=aSide;
-        vA=smoothstep(0.,5.,age)*(1.-smoothstep(70.,190.,age))*.6; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`,
+      void main(){ float age=max(uNow-aBirth,0.); float hd=smoothstep(0.,12.,age); vec3 p=position+aPerp*(.5+age*.026)*hd; vS=aSide; /* pointe très fine côté avion, s'élargit en vieillissant */
+        vA=hd*pow(1.-smoothstep(25.,195.,age),1.4)*.65; /* s'efface progressivement */ gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`,
     fragmentShader: `uniform float uNight; varying float vA; varying float vS;
       void main(){ vec3 c=mix(vec3(1.,.93,.97),vec3(.45,.5,.8),uNight); gl_FragColor=vec4(c,vA*(1.-.7*vS*vS)*(1.-.75*uNight)); }`
   });
@@ -403,27 +403,38 @@ export async function createScene(canvas) {
     return T;
   }
   const skyPt = (az, el) => { const d = dir(az, el, 1), k = (TR_H - CAM_Y) / d.y; return d.multiplyScalar(k).add(cam.position); }; // point à l'altitude des avions dans cette direction du ciel
+  const psi0 = rnd(6.283); // couloir aérien principal : la plupart des avions le suivent (dans un sens ou dans l'autre)
   function spawnPlane(ts, first) {
-    const hf = Math.atan(TH * cam.aspect), elMax = pitchDay + Math.atan(TH) * .85; let S, E, tries = 0;
-    do {
-      const az = first ? camYaw + rnd(1.8 * hf, -.9 * hf) : camYaw + (Math.random() < .5 ? -1 : 1) * (hf + .15), el = rnd(elMax - .12, .12);
-      S = skyPt(az, el); E = skyPt(camYaw + rnd(2.4, -1.2) + (first ? 0 : (az > camYaw ? -.6 : .6)), rnd(.6, .1));
-    } while (S.distanceTo(E) < 20000 && ++tries < 20);
-    const V = E.sub(S).normalize().multiplyScalar(TR_V), pre = []; if (first) for (let a = 110; a > 0; a -= .8) pre.push(a);
+    const hf = Math.atan(TH * cam.aspect), elMax = pitchDay + Math.atan(TH) * .85;
+    let S, V, tries = 0, ok = false;
+    while (!ok && tries++ < 40) {
+      const r = Math.random(), psi = psi0 + (r < .45 ? 0 : r < .8 ? Math.PI : r < .9 ? 1.57 + rnd(.5, -.25) : -1.57 + rnd(.5, -.25)) + rnd(.14, -.07), hv = new THREE.Vector3(Math.sin(psi), 0, -Math.cos(psi));
+      V = hv.clone().multiplyScalar(TR_V);
+      if (first) { S = skyPt(camYaw + rnd(1.8 * hf, -.9 * hf), rnd(elMax - .12, .12)); ok = true; }
+      else { // vol en ligne droite à altitude constante : passe à une distance aléatoire de nous et entre dans le ciel visible par un bord
+        const L = rnd(45000, -25000), perp = new THREE.Vector3(-hv.z, 0, hv.x), s0 = rnd(95000, 60000);
+        S = cam.position.clone().addScaledVector(perp, L).addScaledVector(hv, -s0); S.y = TR_H;
+        const d = S.clone().sub(cam.position), az = Math.atan2(d.x, -d.z);
+        ok = Math.abs(az - camYaw) > hf + .06 && Math.abs(az - camYaw) < 1.7;
+        if (ok) { const d2 = S.clone().addScaledVector(V, 180).sub(cam.position), a2 = Math.atan2(d2.x, -d2.z); ok = Math.abs(a2 - camYaw) < hf + .5; } // il doit traverser (ou frôler) le ciel visible
+      }
+    }
+    if (!ok) { nextPlane = ts + 3; return; }
+    const pre = []; if (first) for (let a = 175; a > 0; a -= .8) pre.push(a);
     trails.push(makeTrail(S, V, pre, ts));
   }
   let nextPlane = -1, planesInit = false;
   const P2 = new THREE.Vector3(), dd = new THREE.Vector3();
   function updTrails(ts) {
     trMat.uniforms.uNow.value = ts; trMat.uniforms.uNight.value = night;
-    if (!planesInit) { planesInit = true; spawnPlane(ts, true); nextPlane = ts + 20; }
-    else if (ts > nextPlane) { spawnPlane(ts, false); nextPlane = ts + 20; }
+    if (!planesInit) { planesInit = true; nextPlane = ts + 20; spawnPlane(ts, true); }
+    else if (ts > nextPlane) { nextPlane = ts + 20; spawnPlane(ts, false); }
     for (let i = trails.length - 1; i >= 0; i--) {
       const T = trails[i];
       if (!T.done) {
         if (ts - T.last > 4) T.last = ts - .5;
         while (ts - T.last >= .5 && !T.done) { T.last += .5; P2.copy(T.S).addScaledVector(T.V, T.last - T.t0); T.add(P2, T.last);
-          dd.copy(P2).sub(cam.position); const az = Math.atan2(dd.x, -dd.z); if (Math.abs(az - camYaw) > 1.9) T.done = true; }
+          dd.copy(P2).sub(cam.position); const az = Math.atan2(dd.x, -dd.z); if (Math.abs(az - camYaw) > 1.9 || dd.length() > 160000) T.done = true; }
       }
       if (ts - T.last > 195) { scene.remove(T.mesh); T.g.dispose(); trails.splice(i, 1); }
     }
